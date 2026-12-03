@@ -120,6 +120,7 @@ import eu.kanade.presentation.theme.AuroraTheme
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.ui.home.components.AvatarFrameDecorations
 import eu.kanade.tachiyomi.ui.home.components.avatarGlitch
+import eu.kanade.tachiyomi.util.system.isPreviewBuildType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -998,10 +999,11 @@ object SettingsTreasuryScreen : SearchableSettings {
             },
         )
 
-        preferences.add(
-            Preference.PreferenceItem.CustomPreference(
-                title = "Achievement & Customization Unlocks",
-            ) {
+        if (isTreasuryTestingMenusVisible()) {
+            preferences.add(
+                Preference.PreferenceItem.CustomPreference(
+                    title = "Achievement & Customization Unlocks",
+                ) {
                 val context = LocalContext.current
                 val mutationScope = rememberCoroutineScope()
                 var showAchievementManagerDialog by remember { mutableStateOf(false) }
@@ -1302,7 +1304,6 @@ object SettingsTreasuryScreen : SearchableSettings {
             },
         )
 
-        if (BuildConfig.DEBUG) {
             preferences.add(
                 Preference.PreferenceItem.SwitchPreference(
                     preference = debugBypassLocksPref,
@@ -3660,3 +3661,8 @@ private fun TreasuryEasterEggLaunchersCard(
         }
     }
 }
+
+internal fun isTreasuryTestingMenusVisible(
+    isDebug: Boolean = BuildConfig.DEBUG,
+    isPreview: Boolean = isPreviewBuildType,
+): Boolean = isDebug || isPreview
