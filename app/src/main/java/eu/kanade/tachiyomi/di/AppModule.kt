@@ -106,8 +106,12 @@ import eu.kanade.tachiyomi.ui.player.subtitle.translation.SubtitleTranslationPro
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import io.requery.android.database.sqlite.RequerySQLiteOpenHelperFactory
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
+import java.util.concurrent.Executors
 import mihon.domain.extensionrepo.novel.interactor.GetNovelExtensionRepo
 import nl.adaptivity.xmlutil.XmlDeclMode.Charset
 import nl.adaptivity.xmlutil.core.XmlVersion
@@ -472,13 +476,17 @@ class AppModule(val app: Application) : InjektModule {
     }
 
     private fun configureSqlitePerformancePragmas(db: SupportSQLiteDatabase, isLowRam: Boolean) {
-        setPragma(db, "foreign_keys = ON")
-        setPragma(db, "journal_mode = WAL")
         setPragma(db, "synchronous = NORMAL")
         setPragma(db, "busy_timeout = 5000")
         setPragma(db, "temp_store = MEMORY")
         setPragma(db, "cache_size = ${if (isLowRam) -8000 else -16000}")
         setPragma(db, "mmap_size = ${if (isLowRam) 0 else 33554432}")
+    }
+
+    private fun newDbTransactionDispatcher(name: String): CoroutineDispatcher {
+        return Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, name).apply { isDaemon = true }
+        }.asCoroutineDispatcher()
     }
 
     override fun InjektRegistrar.registerInjectables() {
@@ -506,6 +514,12 @@ class AppModule(val app: Application) : InjektModule {
                 name = "tachiyomi.db",
                 factory = sqliteFactory(),
                 callback = object : AndroidSqliteDriver.Callback(Database.Schema) {
+                    override fun onConfigure(db: SupportSQLiteDatabase) {
+                        super.onConfigure(db)
+                        db.setForeignKeyConstraintsEnabled(true)
+                        db.enableWriteAheadLogging()
+                    }
+
                     override fun onOpen(db: SupportSQLiteDatabase) {
                         super.onOpen(db)
                         configureSqlitePerformancePragmas(db, isLowRam)
@@ -523,6 +537,12 @@ class AppModule(val app: Application) : InjektModule {
                 name = "tachiyomi.animedb",
                 factory = sqliteFactory(),
                 callback = object : AndroidSqliteDriver.Callback(AnimeDatabase.Schema) {
+                    override fun onConfigure(db: SupportSQLiteDatabase) {
+                        super.onConfigure(db)
+                        db.setForeignKeyConstraintsEnabled(true)
+                        db.enableWriteAheadLogging()
+                    }
+
                     override fun onOpen(db: SupportSQLiteDatabase) {
                         super.onOpen(db)
                         configureSqlitePerformancePragmas(db, isLowRam)
@@ -540,6 +560,12 @@ class AppModule(val app: Application) : InjektModule {
                 name = AchievementsDatabase.NAME,
                 factory = sqliteFactory(),
                 callback = object : AndroidSqliteDriver.Callback(tachiyomi.db.achievement.AchievementsDatabase.Schema) {
+                    override fun onConfigure(db: SupportSQLiteDatabase) {
+                        super.onConfigure(db)
+                        db.setForeignKeyConstraintsEnabled(true)
+                        db.enableWriteAheadLogging()
+                    }
+
                     override fun onOpen(db: SupportSQLiteDatabase) {
                         super.onOpen(db)
                         configureSqlitePerformancePragmas(db, isLowRam)
@@ -556,6 +582,12 @@ class AppModule(val app: Application) : InjektModule {
                 name = "tachiyomi.noveldb",
                 factory = sqliteFactory(),
                 callback = object : AndroidSqliteDriver.Callback(NovelDatabase.Schema) {
+                    override fun onConfigure(db: SupportSQLiteDatabase) {
+                        super.onConfigure(db)
+                        db.setForeignKeyConstraintsEnabled(true)
+                        db.enableWriteAheadLogging()
+                    }
+
                     override fun onOpen(db: SupportSQLiteDatabase) {
                         super.onOpen(db)
                         configureSqlitePerformancePragmas(db, isLowRam)
@@ -648,24 +680,32 @@ class AppModule(val app: Application) : InjektModule {
             )
         }
 
+        val dbQueryDispatcher = Dispatchers.IO.limitedParallelism(8)
+
         addSingletonFactory<NovelDatabaseHandler> {
             AndroidNovelDatabaseHandler(
-                get(),
-                sqlDriverNovel,
+                db = get(),
+                driver = sqlDriverNovel,
+                queryDispatcher = dbQueryDispatcher,
+                transactionDispatcher = newDbTransactionDispatcher("tadami-novel-db-tx"),
             )
         }
 
         addSingletonFactory<MangaDatabaseHandler> {
             AndroidMangaDatabaseHandler(
-                get(),
-                sqlDriverManga,
+                db = get(),
+                driver = sqlDriverManga,
+                queryDispatcher = dbQueryDispatcher,
+                transactionDispatcher = newDbTransactionDispatcher("tadami-manga-db-tx"),
             )
         }
 
         addSingletonFactory<AnimeDatabaseHandler> {
             AndroidAnimeDatabaseHandler(
-                get(),
-                sqlDriverAnime,
+                db = get(),
+                driver = sqlDriverAnime,
+                queryDispatcher = dbQueryDispatcher,
+                transactionDispatcher = newDbTransactionDispatcher("tadami-anime-db-tx"),
             )
         }
 

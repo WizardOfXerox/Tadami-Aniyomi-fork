@@ -52,6 +52,7 @@ class AndroidNovelSourceManager(
     private val sourcesMapFlow = MutableStateFlow(ConcurrentHashMap<Long, NovelSource>())
 
     private val stubSourcesMap = ConcurrentHashMap<Long, StubNovelSource>()
+    private val pendingStubLookups = ConcurrentHashMap.newKeySet<Long>()
 
     override val catalogueSources: Flow<List<NovelCatalogueSource>> = sourcesMapFlow.map {
         it.values.filterIsInstance<NovelCatalogueSource>()
@@ -62,9 +63,10 @@ class AndroidNovelSourceManager(
             extensionManager.installedSourcesFlow
                 .collectLatest { sources ->
                     val mutableMap = ConcurrentHashMap<Long, NovelSource>()
+                    val stubsToSync = ArrayList<StubNovelSource>(sources.size)
                     sources.forEach {
                         mutableMap[it.id] = it
-                        registerStubSource(StubNovelSource.from(it))
+                        stubsToSync.add(StubNovelSource.from(it))
                     }
                     // Add built-in local source
                     val localNovelSource = LocalNovelSource(
@@ -81,6 +83,9 @@ class AndroidNovelSourceManager(
                     }
                     sourcesMapFlow.value = mutableMap
                     _isInitialized.value = true
+                    stubsToSync.forEach { stub ->
+                        syncStubSource(stub)
+                    }
                 }
         }
 
@@ -122,24 +127,32 @@ class AndroidNovelSourceManager(
         }
     }
 
-    private fun registerStubSource(source: StubNovelSource) {
-        scope.launch {
-            val dbSource = sourceRepository.getStubNovelSource(source.id)
-            if (dbSource == source) return@launch
-            sourceRepository.upsertStubNovelSource(source.id, source.lang, source.name)
+    private suspend fun syncStubSource(source: StubNovelSource) {
+        if (stubSourcesMap[source.id] == source) return
+        val dbSource = sourceRepository.getStubNovelSource(source.id)
+        if (dbSource == source) {
+            stubSourcesMap[source.id] = dbSource
+            return
         }
+        sourceRepository.upsertStubNovelSource(source.id, source.lang, source.name)
+        stubSourcesMap[source.id] = source
     }
 
     private fun registerStubSourceAsync(id: Long) {
+        if (!pendingStubLookups.add(id)) return
         scope.launch {
-            val dbSource = sourceRepository.getStubNovelSource(id)
-            if (dbSource != null) {
-                stubSourcesMap[id] = dbSource
-                return@launch
-            }
-            extensionManager.getSourceData(id)?.let { extensionStub ->
-                registerStubSource(extensionStub)
-                stubSourcesMap[id] = extensionStub
+            try {
+                val dbSource = sourceRepository.getStubNovelSource(id)
+                if (dbSource != null) {
+                    stubSourcesMap[id] = dbSource
+                    return@launch
+                }
+                extensionManager.getSourceData(id)?.let { extensionStub ->
+                    syncStubSource(extensionStub)
+                    stubSourcesMap[id] = extensionStub
+                }
+            } finally {
+                pendingStubLookups.remove(id)
             }
         }
     }
