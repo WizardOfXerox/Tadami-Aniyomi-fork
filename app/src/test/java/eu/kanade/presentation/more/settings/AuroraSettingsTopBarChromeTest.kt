@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.settings
 
+import eu.kanade.domain.ui.model.SettingsTopBarBehavior
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
@@ -194,5 +195,13 @@ class AuroraSettingsTopBarChromeTest {
             showThresholdPx = showThreshold,
         )
         nonScrollableReset shouldBe AuroraTopBarQuickReturnState()
+    }
+
+    @Test
+    fun `settings top bar pins when fixed or when top bar is hidden`() {
+        shouldPinSettingsTopBar(SettingsTopBarBehavior.SCROLLABLE, showTopBar = true) shouldBe false
+        shouldPinSettingsTopBar(SettingsTopBarBehavior.FIXED, showTopBar = true) shouldBe true
+        shouldPinSettingsTopBar(SettingsTopBarBehavior.SCROLLABLE, showTopBar = false) shouldBe true
+        shouldPinSettingsTopBar(SettingsTopBarBehavior.FIXED, showTopBar = false) shouldBe true
     }
 }

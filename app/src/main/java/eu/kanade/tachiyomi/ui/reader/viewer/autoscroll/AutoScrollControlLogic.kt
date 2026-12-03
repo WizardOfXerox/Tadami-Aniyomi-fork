@@ -8,7 +8,7 @@ import java.util.Locale
 object AutoScrollControlLogic {
 
     const val MIN_SPEED = 1
-    const val MAX_SPEED = 100
+    const val MAX_SPEED = 200
     const val DEFAULT_STEP = 10
 
     const val MIN_DOUBLE_TAP_ZOOM_PERCENT = 125
@@ -17,7 +17,7 @@ object AutoScrollControlLogic {
     fun clampSpeed(speed: Int): Int = speed.coerceIn(MIN_SPEED, MAX_SPEED)
 
     /**
-     * Adjusts [current] auto-scroll speed by [delta] while staying strictly inside [1..100].
+     * Adjusts [current] auto-scroll speed by [delta] while staying strictly inside [1..200].
      */
     fun stepSpeed(current: Int, delta: Int): Int {
         return clampSpeed(clampSpeed(current) + delta)
@@ -25,11 +25,16 @@ object AutoScrollControlLogic {
 
     /**
      * Computes the page-turn delay in milliseconds for pager auto-scroll mode.
-     * Matches the reader's 10s (speed 1) down to 2s (speed 100) curve.
+     * Preserves the 10s (speed 1) down to 2.08s (speed 100) curve and tapers smoothly
+     * down to 500ms at speed 200.
      */
     fun pagerDelayMs(speed: Int): Long {
         val clamped = clampSpeed(speed)
-        return (10_000L - (clamped - 1) * 80L).coerceIn(2_000L, 10_000L)
+        return if (clamped <= 100) {
+            (10_000L - (clamped - 1) * 80L).coerceIn(2_000L, 10_000L)
+        } else {
+            (2_000L - (clamped - 100) * 15L).coerceIn(500L, 2_000L)
+        }
     }
 
     /**

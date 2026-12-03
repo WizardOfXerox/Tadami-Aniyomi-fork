@@ -163,6 +163,8 @@ class LibraryPreferences(
         0,
     )
 
+    fun titleMaxLines() = preferenceStore.getInt("pref_library_title_max_lines", 2)
+
     // Common Category
 
     fun categoryTabs() = preferenceStore.getBoolean("display_category_tabs", true)

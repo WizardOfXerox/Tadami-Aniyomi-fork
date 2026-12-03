@@ -11,6 +11,7 @@ enum class AppTheme(
 ) {
     DEFAULT(MR.strings.label_default),
     MONET(MR.strings.theme_monet),
+    CUSTOM(AYMR.strings.theme_custom),
     CLOUDFLARE(AYMR.strings.theme_cloudflare),
     COTTONCANDY(AYMR.strings.theme_cottoncandy),
     DOOM(AYMR.strings.theme_doom),
@@ -33,6 +34,7 @@ enum class AppTheme(
     ONYX_GOLD(AYMR.strings.theme_onyx_gold, isHidden = true),
     SAKURA_NOIR(AYMR.strings.theme_sakura_noir, isHidden = true),
     NEBULA_TIDE(AYMR.strings.theme_nebula_tide, isHidden = true),
+    NEBULA_TIDE_CLASSIC(AYMR.strings.theme_nebula_tide_classic, isHidden = true),
     EVENT_HORIZON(AYMR.strings.theme_event_horizon, isHidden = true),
     VOID_RED(AYMR.strings.theme_void_red, isHidden = true),
     AURORA_PRIME(AYMR.strings.theme_aurora_prime, isHidden = true),

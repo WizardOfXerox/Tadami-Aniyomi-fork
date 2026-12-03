@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +27,8 @@ fun ChaptersHeader(
     unreadFilter: TriState = TriState.DISABLED,
     filterActive: Boolean = false,
     filterText: String? = null,
+    isSearchActive: Boolean = false,
+    onClickSearch: (() -> Unit)? = null,
     onClickSort: (() -> Unit)? = null,
     onLongClickSort: (() -> Unit)? = null,
     onClickFilter: (() -> Unit)? = null,
@@ -48,11 +51,25 @@ fun ChaptersHeader(
         icon = null,
         modifier = modifier,
         trailingContent = {
-            if (onClickSort != null || onClickFilter != null || onLongClickSort != null || onLongClickFilter != null) {
+            if (
+                onClickSearch != null ||
+                onClickSort != null ||
+                onClickFilter != null ||
+                onLongClickSort != null ||
+                onLongClickFilter != null
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    if (onClickSearch != null) {
+                        AuroraHeaderFilterChip(
+                            text = "",
+                            icon = Icons.Outlined.Search,
+                            isActive = isSearchActive,
+                            onClick = onClickSearch,
+                        )
+                    }
                     AuroraHeaderFilterChip(
                         text = sortText,
                         icon = Icons.AutoMirrored.Filled.Sort,

@@ -95,6 +95,8 @@ fun GestureHandler(
 
     val panelShown by viewModel.panelShown.collectAsStateWithLifecycle()
     val allowGesturesInPanels by playerPreferences.allowGestures().collectAsStateWithLifecycle()
+    val dynamicSpeedGesture by gesturePreferences.dynamicSpeedGesture().collectAsStateWithLifecycle()
+    val longPressHoldSpeed by gesturePreferences.longPressHoldSpeed().collectAsStateWithLifecycle()
     val speedGestureResetOnRelease by gesturePreferences.speedGestureResetOnRelease()
         .collectAsStateWithLifecycle()
     val controlsShown by viewModel.controlsShown.collectAsStateWithLifecycle()
@@ -156,7 +158,7 @@ fun GestureHandler(
                     } while (event.changes.any { it.pressed })
                 }
             }
-            .pointerInput(longPressAction, speedGestureResetOnRelease) {
+            .pointerInput(longPressAction, dynamicSpeedGesture, longPressHoldSpeed, speedGestureResetOnRelease) {
                 if (areControlsLocked || longPressAction != LongPressGesture.PlaybackSpeed) return@pointerInput
                 awaitPointerEventScope {
                     var startingX = 0f
@@ -178,33 +180,35 @@ fun GestureHandler(
                         if (viewModel.isDynamicSpeedActive.value) {
                             val activeChange = changes.firstOrNull { it.pressed }
                             if (activeChange != null) {
-                                val currentX = activeChange.position.x
-                                if (!speedGestureAnchored) {
-                                    // Anchor at activation, not at finger-down: the finger
-                                    // may have drifted during the long-press hold.
-                                    speedGestureAnchored = true
-                                    startingX = currentX
-                                    commitX = currentX
-                                    val activeIndex = presets.indexOf(viewModel.gesturePlaybackSpeed.value)
-                                    currentIndex =
-                                        if (activeIndex >= 0) activeIndex else SPEED_GESTURE_BASE_PRESET_INDEX
-                                }
-                                if (!hasDragged && abs(currentX - startingX) > viewConfiguration.touchSlop) {
-                                    hasDragged = true
-                                }
-                                val (newIndex, newCommitX) = calculateSpeedPresetStep(
-                                    currentIndex,
-                                    commitX,
-                                    currentX,
-                                    presetStep,
-                                    presets.size,
-                                )
-                                if (newIndex != currentIndex) {
-                                    currentIndex = newIndex
-                                    commitX = newCommitX
-                                    viewModel.gesturePlaybackSpeed.update { presets[newIndex] }
-                                    MPVLib.setPropertyDouble("speed", presets[newIndex].toDouble())
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (dynamicSpeedGesture) {
+                                    val currentX = activeChange.position.x
+                                    if (!speedGestureAnchored) {
+                                        // Anchor at activation, not at finger-down: the finger
+                                        // may have drifted during the long-press hold.
+                                        speedGestureAnchored = true
+                                        startingX = currentX
+                                        commitX = currentX
+                                        val activeIndex = presets.indexOf(viewModel.gesturePlaybackSpeed.value)
+                                        currentIndex =
+                                            if (activeIndex >= 0) activeIndex else SPEED_GESTURE_BASE_PRESET_INDEX
+                                    }
+                                    if (!hasDragged && abs(currentX - startingX) > viewConfiguration.touchSlop) {
+                                        hasDragged = true
+                                    }
+                                    val (newIndex, newCommitX) = calculateSpeedPresetStep(
+                                        currentIndex,
+                                        commitX,
+                                        currentX,
+                                        presetStep,
+                                        presets.size,
+                                    )
+                                    if (newIndex != currentIndex) {
+                                        currentIndex = newIndex
+                                        commitX = newCommitX
+                                        viewModel.gesturePlaybackSpeed.update { presets[newIndex] }
+                                        MPVLib.setPropertyDouble("speed", presets[newIndex].toDouble())
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
                                 }
                                 activeChange.consume()
                             }
@@ -213,12 +217,12 @@ fun GestureHandler(
                                 viewModel.isDynamicSpeedActive.update { false }
                                 isLongPressing = false
                                 viewModel.playerUpdate.update { PlayerUpdates.None }
-                                if (hasDragged && !speedGestureResetOnRelease) {
-                                    // Slide-to-set mode: user slid to a chosen speed - KEEP IT!
-                                } else {
-                                    // Hold-to-speed (default): any release - with or without a
-                                    // slide - restores the speed the player had before the
-                                    // gesture, so a temporary boost never persists by accident.
+                                if (shouldResetLongPressSpeedOnRelease(
+                                        dynamicSpeedEnabled = dynamicSpeedGesture,
+                                        hasDragged = hasDragged,
+                                        resetOnRelease = speedGestureResetOnRelease,
+                                    )
+                                ) {
                                     MPVLib.setPropertyDouble(
                                         "speed",
                                         viewModel.preGesturePlaybackSpeed.value.toDouble(),
@@ -229,7 +233,7 @@ fun GestureHandler(
                     }
                 }
             }
-            .pointerInput(longPressAction) {
+            .pointerInput(longPressAction, dynamicSpeedGesture, longPressHoldSpeed) {
                 detectTapGestures(
                     onTap = {
                         if (controlsShown) viewModel.hideControls() else viewModel.showControls()
@@ -296,11 +300,15 @@ fun GestureHandler(
                             } else if (longPressAction == LongPressGesture.PlaybackSpeed) {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 isLongPressing = true
+                                val initialSpeed = resolveLongPressInitialSpeed(
+                                    dynamicSpeedEnabled = dynamicSpeedGesture,
+                                    fixedHoldSpeed = longPressHoldSpeed,
+                                )
                                 viewModel.preGesturePlaybackSpeed.update { viewModel.playbackSpeed.value }
-                                viewModel.gesturePlaybackSpeed.update { 2.0f }
+                                viewModel.gesturePlaybackSpeed.update { initialSpeed }
                                 viewModel.isDynamicSpeedActive.update { true }
                                 viewModel.hideControls()
-                                MPVLib.setPropertyDouble("speed", 2.0)
+                                MPVLib.setPropertyDouble("speed", initialSpeed.toDouble())
                             }
                         }
                     },
@@ -514,3 +522,25 @@ fun calculateSpeedPresetStep(
 
 /** Index of the 2.0x preset the speed gesture starts at. */
 const val SPEED_GESTURE_BASE_PRESET_INDEX = 5
+
+internal val LONG_PRESS_FIXED_SPEED_PRESETS = listOf(1.25f, 1.5f, 1.75f, 2.0f, 2.5f, 3.0f, 4.0f)
+
+internal fun resolveLongPressInitialSpeed(
+    dynamicSpeedEnabled: Boolean,
+    fixedHoldSpeed: Float,
+): Float {
+    return if (dynamicSpeedEnabled) {
+        2.0f
+    } else {
+        fixedHoldSpeed.coerceIn(0.5f, 5.0f)
+    }
+}
+
+internal fun shouldResetLongPressSpeedOnRelease(
+    dynamicSpeedEnabled: Boolean,
+    hasDragged: Boolean,
+    resetOnRelease: Boolean,
+): Boolean {
+    if (!dynamicSpeedEnabled) return true
+    return !(hasDragged && !resetOnRelease)
+}

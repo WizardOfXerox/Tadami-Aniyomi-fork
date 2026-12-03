@@ -1282,6 +1282,17 @@ private fun GlowContourLibraryCard(
             }
         }
 
+        if (isSelected) {
+            EntrySelectionCheckBadge(
+                containerColor = colors.accent,
+                contentColor = colors.textOnAccent,
+                borderColor = colors.surface,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp),
+            )
+        }
+
         if (topEndBadge != null || menuContent != null) {
             Column(
                 modifier = Modifier

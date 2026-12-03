@@ -75,9 +75,21 @@ class WebViewWindow(webContent: WebContent, val navigator: WebViewNavigator) {
     var popupMessage: Message? = null
         private set
     var webView: WebView? = null
+    internal var isDisposed: Boolean = false
+        private set
 
     constructor(popupMessage: Message, navigator: WebViewNavigator) : this(WebContent.NavigatorOnly, navigator) {
         this.popupMessage = popupMessage
+    }
+
+    fun disposeWebView() {
+        if (isDisposed) return
+        isDisposed = true
+        webView?.let { view ->
+            view.stopLoading()
+            view.onPause()
+            view.destroy()
+        }
     }
 }
 
@@ -128,7 +140,10 @@ fun WebViewScreenContent(
     var isActive by remember { mutableStateOf(true) }
 
     DisposableEffect(Unit) {
-        onDispose { isActive = false }
+        onDispose {
+            isActive = false
+            windowStack.items.forEach { it.disposeWebView() }
+        }
     }
 
     val webClient = remember {
@@ -400,9 +415,13 @@ fun WebViewScreenContent(
                 },
                 onDispose = { webView ->
                     runCatching { CookieManager.getInstance().flush() }
-                    val window = windowStack.items.find { it.webView == webView }
+                    val window = windowStack.items.find { it.webView === webView }
                     if (window == null) {
+                        webView.stopLoading()
+                        webView.onPause()
                         webView.destroy()
+                    } else if (!isActive) {
+                        window.disposeWebView()
                     } else {
                         window.state.content = WebContent.NavigatorOnly
                     }

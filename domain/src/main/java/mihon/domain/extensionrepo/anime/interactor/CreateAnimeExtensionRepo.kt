@@ -4,6 +4,7 @@ import logcat.LogPriority
 import mihon.domain.extensionrepo.model.ExtensionRepo
 import mihon.domain.extensionstore.anime.repository.AnimeExtensionStoreRepository
 import mihon.domain.extensionstore.model.legacyBaseUrl
+import mihon.domain.extensionstore.model.normalizeExtensionRepoInputUrl
 import mihon.domain.extensionstore.model.repoDisplayNameFallback
 import mihon.domain.extensionstore.model.toExtensionStoreBaseUrl
 import mihon.domain.extensionstore.model.toLegacyExtensionRepoUrl
@@ -19,7 +20,11 @@ class CreateAnimeExtensionRepo(
         displayName: String? = null,
         forceLocalInsert: Boolean = false,
     ): Result {
-        val formattedIndexUrl = indexUrl.toHttpUrlOrNull()?.toString() ?: return Result.InvalidUrl
+        val formattedIndexUrl = indexUrl
+            .normalizeExtensionRepoInputUrl()
+            .toHttpUrlOrNull()
+            ?.toString()
+            ?: return Result.InvalidUrl
 
         val insertResult = repository.insert(formattedIndexUrl)
         if (insertResult.isSuccess) {

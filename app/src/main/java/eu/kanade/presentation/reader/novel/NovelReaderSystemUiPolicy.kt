@@ -80,7 +80,7 @@ internal object NovelReaderAutoScrollHandoffPolicy {
         pendingHandoff = NovelAutoScrollHandoffState(
             fromChapterId = fromChapterId,
             targetChapterId = targetChapterId,
-            speed = speed.coerceIn(1, 100),
+            speed = speed.coerceIn(MIN_NOVEL_AUTO_SCROLL_SPEED, MAX_NOVEL_AUTO_SCROLL_SPEED),
             requestedAtMs = requestedAtMs,
         )
     }

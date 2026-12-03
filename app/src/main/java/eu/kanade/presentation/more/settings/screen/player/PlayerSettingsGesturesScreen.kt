@@ -25,6 +25,7 @@ import eu.kanade.presentation.more.settings.SettingsUiStyle
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import eu.kanade.tachiyomi.ui.player.LongPressGesture
 import eu.kanade.tachiyomi.ui.player.SingleActionGesture
+import eu.kanade.tachiyomi.ui.player.controls.LONG_PRESS_FIXED_SPEED_PRESETS
 import eu.kanade.tachiyomi.ui.player.settings.GesturePreferences
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
@@ -235,6 +236,7 @@ object PlayerSettingsGesturesScreen : SearchableSettings {
     @Composable
     private fun getLongPressGroup(gesturePreferences: GesturePreferences): Preference.PreferenceGroup {
         val longPress = gesturePreferences.longPressGesture()
+        val dynamicSpeedEnabled by gesturePreferences.dynamicSpeedGesture().collectAsStateWithLifecycle()
 
         return Preference.PreferenceGroup(
             title = stringResource(AYMR.strings.pref_category_long_press),
@@ -249,9 +251,29 @@ object PlayerSettingsGesturesScreen : SearchableSettings {
                     title = stringResource(AYMR.strings.pref_long_press_action),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
+                    preference = gesturePreferences.dynamicSpeedGesture(),
+                    title = stringResource(AYMR.strings.player_dynamic_speed_gesture),
+                    subtitle = stringResource(AYMR.strings.player_dynamic_speed_gesture_summary),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = gesturePreferences.longPressHoldSpeed(),
+                    entries = LONG_PRESS_FIXED_SPEED_PRESETS
+                        .associateWith { speed ->
+                            if (speed % 1f == 0f) {
+                                "${speed.toInt()}x"
+                            } else {
+                                "${speed}x"
+                            }
+                        }
+                        .toPersistentMap(),
+                    title = stringResource(AYMR.strings.player_long_press_hold_speed),
+                    enabled = !dynamicSpeedEnabled,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
                     preference = gesturePreferences.speedGestureResetOnRelease(),
                     title = stringResource(AYMR.strings.player_speed_gesture_reset_on_release),
                     subtitle = stringResource(AYMR.strings.player_speed_gesture_reset_on_release_summary),
+                    enabled = dynamicSpeedEnabled,
                 ),
             ),
         )

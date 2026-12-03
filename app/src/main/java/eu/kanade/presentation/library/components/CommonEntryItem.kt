@@ -1,6 +1,8 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,10 +17,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -78,6 +82,30 @@ private val ContinueViewingButtonListSpacing = 8.dp
 
 private const val GRID_SELECTED_COVER_ALPHA = 0.76f
 
+@Composable
+fun EntrySelectionCheckBadge(
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.primary,
+    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
+    borderColor: Color = MaterialTheme.colorScheme.surface,
+) {
+    Box(
+        modifier = modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(containerColor)
+            .border(BorderStroke(1.5.dp, borderColor), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Check,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(14.dp),
+        )
+    }
+}
+
 /**
  * Layout of grid list item with title overlaying the cover.
  * Accepts null [title] for a cover-only view.
@@ -89,6 +117,7 @@ fun EntryCompactGridItem(
     onLongClick: () -> Unit,
     isSelected: Boolean = false,
     title: String? = null,
+    titleMaxLines: Int = 2,
     onClickContinueViewing: (() -> Unit)? = null,
     coverAlpha: Float = 1f,
     errorPainter: Painter? = null,
@@ -104,6 +133,7 @@ fun EntryCompactGridItem(
         onLongClick = onLongClick,
     ) {
         EntryGridCover(
+            isSelected = isSelected,
             cover = {
                 if (customCover != null) {
                     customCover()
@@ -125,6 +155,7 @@ fun EntryCompactGridItem(
                 if (title != null) {
                     CoverTextOverlay(
                         title = title,
+                        titleMaxLines = titleMaxLines,
                         onClickContinueViewing = onClickContinueViewing,
                     )
                 } else if (onClickContinueViewing != null) {
@@ -148,6 +179,7 @@ fun EntryCompactGridItem(
 @Composable
 private fun BoxScope.CoverTextOverlay(
     title: String,
+    titleMaxLines: Int = 2,
     onClickContinueViewing: (() -> Unit)? = null,
 ) {
     Box(
@@ -180,6 +212,7 @@ private fun BoxScope.CoverTextOverlay(
                 ),
             ),
             minLines = 1,
+            maxLines = titleMaxLines,
         )
         if (onClickContinueViewing != null) {
             ContinueViewingButton(
@@ -222,6 +255,7 @@ fun EntryComfortableGridItem(
     ) {
         Column {
             EntryGridCover(
+                isSelected = isSelected,
                 cover = {
                     if (customCover != null) {
                         customCover()
@@ -268,6 +302,7 @@ fun EntryComfortableGridItem(
  */
 @Composable
 private fun EntryGridCover(
+    isSelected: Boolean = false,
     modifier: Modifier = Modifier,
     cover: @Composable BoxScope.() -> Unit = {},
     badgesStart: (@Composable RowScope.() -> Unit)? = null,
@@ -344,6 +379,13 @@ private fun EntryGridCover(
                 }
             }
         }
+        if (isSelected) {
+            EntrySelectionCheckBadge(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp),
+            )
+        }
     }
 }
 
@@ -383,14 +425,23 @@ private fun GridItemSelectable(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val selectionBorderColor = MaterialTheme.colorScheme.primary
+    val selectionShape = MaterialTheme.shapes.small
     Box(
         modifier = modifier
-            .clip(MaterialTheme.shapes.small)
+            .clip(selectionShape)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
             .selectedOutline(isSelected = isSelected, color = MaterialTheme.colorScheme.secondary)
+            .then(
+                if (isSelected) {
+                    Modifier.border(BorderStroke(2.dp, selectionBorderColor), selectionShape)
+                } else {
+                    Modifier
+                },
+            )
             .padding(4.dp),
     ) {
         val contentColor = if (isSelected) {
@@ -487,6 +538,11 @@ fun EntryListItem(
             style = MaterialTheme.typography.bodyMedium,
         )
         BadgeGroup(content = badge)
+        if (isSelected) {
+            EntrySelectionCheckBadge(
+                modifier = Modifier.padding(start = ContinueViewingButtonListSpacing),
+            )
+        }
         if (onClickContinueViewing != null) {
             ContinueViewingButton(
                 size = ContinueViewingButtonSizeSmall,

@@ -1,6 +1,12 @@
 package eu.kanade.presentation.more.settings.screen
 
+import android.text.format.Formatter
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.platform.LocalContext
+import eu.kanade.tachiyomi.data.cache.PersistentEpisodeCacheRuntime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,13 +16,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.util.fastMap
@@ -164,6 +173,7 @@ object SettingsDownloadScreen : SearchableSettings {
                 downloadPreferences = downloadPreferences,
                 basePreferences = basePreferences,
             ),
+            getEpisodeCacheGroup(downloadPreferences = downloadPreferences),
         )
     }
 
@@ -522,6 +532,84 @@ object SettingsDownloadScreen : SearchableSettings {
                     preference = externalDownloaderPreference,
                     entries = packageNamesMap.toPersistentMap(),
                     title = stringResource(AYMR.strings.pref_external_downloader_selection),
+                ),
+            ),
+        )
+    }
+
+    @Composable
+    private fun getEpisodeCacheGroup(
+        downloadPreferences: DownloadPreferences,
+    ): Preference.PreferenceGroup {
+        val context = LocalContext.current
+        val coroutineScope = rememberCoroutineScope()
+        val enabledPref = downloadPreferences.persistentEpisodeCacheEnabled()
+        val enabled by enabledPref.collectAsStateWithLifecycle()
+        val retentionPref = downloadPreferences.persistentEpisodeCacheRetentionHours()
+        val maxEpisodesPref = downloadPreferences.persistentEpisodeCacheMaxEpisodes()
+
+        var cacheRefreshTick by remember { mutableIntStateOf(0) }
+        var stats by remember {
+            mutableStateOf(
+                eu.kanade.tachiyomi.data.cache.PersistentEpisodeCacheStats(0, 0L),
+            )
+        }
+        LaunchedEffect(cacheRefreshTick) {
+            stats = withContext(Dispatchers.IO) {
+                PersistentEpisodeCacheRuntime.store.stats()
+            }
+        }
+        val usageLabel = stringResource(
+            AYMR.strings.pref_persistent_episode_cache_usage,
+            stats.episodeCount,
+            Formatter.formatShortFileSize(context, stats.totalBytes),
+        )
+        val clearedMessage = stringResource(AYMR.strings.pref_persistent_episode_cache_cleared)
+
+        return Preference.PreferenceGroup(
+            title = stringResource(AYMR.strings.pref_category_episode_cache),
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = enabledPref,
+                    title = stringResource(AYMR.strings.pref_persistent_episode_cache_enabled),
+                    subtitle = stringResource(AYMR.strings.pref_persistent_episode_cache_summary),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = retentionPref,
+                    entries = persistentMapOf(
+                        6 to stringResource(AYMR.strings.pref_persistent_episode_cache_retention_hours, 6),
+                        24 to stringResource(AYMR.strings.pref_persistent_episode_cache_retention_hours, 24),
+                        72 to stringResource(AYMR.strings.pref_persistent_episode_cache_retention_days, 3),
+                        168 to stringResource(AYMR.strings.pref_persistent_episode_cache_retention_days, 7),
+                        0 to stringResource(AYMR.strings.pref_persistent_episode_cache_retention_unlimited),
+                    ),
+                    title = stringResource(AYMR.strings.pref_persistent_episode_cache_retention),
+                    enabled = enabled,
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = maxEpisodesPref,
+                    entries = persistentMapOf(
+                        5 to "5",
+                        10 to "10",
+                        20 to "20",
+                        50 to "50",
+                        100 to "100",
+                    ),
+                    title = stringResource(AYMR.strings.pref_persistent_episode_cache_max_episodes),
+                    enabled = enabled,
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(AYMR.strings.pref_persistent_episode_cache_clear),
+                    subtitle = usageLabel,
+                    onClick = {
+                        coroutineScope.launch {
+                            withContext(Dispatchers.IO) {
+                                PersistentEpisodeCacheRuntime.store.clearAll()
+                            }
+                            cacheRefreshTick++
+                            Toast.makeText(context, clearedMessage, Toast.LENGTH_SHORT).show()
+                        }
+                    },
                 ),
             ),
         )

@@ -84,18 +84,8 @@ object SettingsMainScreen : Screen() {
         val uiStyle = rememberResolvedSettingsUiStyle()
         val uiPreferences = remember { Injekt.get<UiPreferences>() }
         val darkRimLightEnabled by uiPreferences.auroraDarkRimLightEnabled().collectAsState()
-        val unlockableManager = remember { Injekt.get<tachiyomi.data.achievement.UnlockableManager>() }
         val items = remember {
-            mainSettingsNavigationItems().filter { item ->
-                if (item.key == "treasury") {
-                    shouldShowTreasury(
-                        isDebugBuild = BuildConfig.DEBUG,
-                        unlockedUnlockables = unlockableManager.getUnlockedUnlockables(),
-                    )
-                } else {
-                    true
-                }
-            }
+            mainSettingsNavigationItems()
         }
 
         val state = rememberLazyListState()

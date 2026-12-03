@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -149,6 +150,10 @@ fun ReaderAppBars(
     onToggleAutoScrollFloatingButton: (Boolean) -> Unit = {},
     isAutoScrollExpanded: Boolean = false,
     onToggleExpand: () -> Unit = {},
+
+    // Manga AI page translation (#168)
+    pageTranslationActive: Boolean = false,
+    onClickTranslatePage: (() -> Unit)? = null,
 ) {
     val isRtl = isRtlViewer
     val appHaptics = LocalAppHaptics.current
@@ -217,6 +222,20 @@ fun ReaderAppBars(
                                 AppBarActions(
                                     actions = persistentListOf<AppBar.AppBarAction>().builder()
                                         .apply {
+                                            onClickTranslatePage?.let { translateAction ->
+                                                add(
+                                                    AppBar.Action(
+                                                        title = stringResource(AYMR.strings.manga_translate_action),
+                                                        icon = Icons.Outlined.Translate,
+                                                        iconTint = if (pageTranslationActive) {
+                                                            MaterialTheme.colorScheme.primary
+                                                        } else {
+                                                            null
+                                                        },
+                                                        onClick = translateAction,
+                                                    ),
+                                                )
+                                            }
                                             add(
                                                 AppBar.Action(
                                                     title = stringResource(
@@ -499,7 +518,8 @@ private fun AutoScrollControlsPanel(
         Slider(
             value = autoScrollSpeed.toFloat(),
             onValueChange = { onSpeedChange(it.toInt()) },
-            valueRange = 1f..100f,
+            valueRange = eu.kanade.tachiyomi.ui.reader.viewer.autoscroll.AutoScrollControlLogic.MIN_SPEED.toFloat()..
+                eu.kanade.tachiyomi.ui.reader.viewer.autoscroll.AutoScrollControlLogic.MAX_SPEED.toFloat(),
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -507,7 +527,9 @@ private fun AutoScrollControlsPanel(
             Text(
                 text = stringResource(
                     AYMR.strings.reader_auto_scroll_page_time,
-                    autoScrollPageDelayMs(autoScrollSpeed) / 1000,
+                    eu.kanade.tachiyomi.ui.reader.viewer.autoscroll.AutoScrollControlLogic.pagerDelayMs(
+                        autoScrollSpeed,
+                    ) / 1000,
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
@@ -574,9 +596,4 @@ private fun AutoScrollControlsPanel(
             )
         }
     }
-}
-
-private fun autoScrollPageDelayMs(speed: Int): Long {
-    val clamped = speed.coerceIn(1, 100)
-    return (10_000 - (clamped - 1) * 80).toLong().coerceIn(2_000L, 10_000L)
 }

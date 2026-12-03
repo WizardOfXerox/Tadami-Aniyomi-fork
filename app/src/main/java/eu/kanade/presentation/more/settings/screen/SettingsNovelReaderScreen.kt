@@ -75,7 +75,10 @@ import eu.kanade.presentation.reader.novel.NovelReaderFontSource
 import eu.kanade.presentation.reader.novel.NovelReaderTapZonesEditor
 import eu.kanade.presentation.reader.novel.RendererSettingDisableReason
 import eu.kanade.presentation.reader.novel.areChapterSwipeControlsEnabled
+import eu.kanade.presentation.reader.novel.MAX_NOVEL_AUTO_SCROLL_SPEED
+import eu.kanade.presentation.reader.novel.MIN_NOVEL_AUTO_SCROLL_SPEED
 import eu.kanade.presentation.reader.novel.autoScrollSpeedToInterval
+import eu.kanade.presentation.reader.novel.resolveNovelAutoScrollSpeed
 import eu.kanade.presentation.reader.novel.buildNovelReaderBackgroundCardsFromCustomItems
 import eu.kanade.presentation.reader.novel.buildNovelReaderFontCatalog
 import eu.kanade.presentation.reader.novel.ensureLegacyNovelReaderBackgroundItem
@@ -958,7 +961,9 @@ object SettingsNovelReaderScreen : SearchableSettings {
         }
         val autoScrollIntervalPref = prefs.autoScrollInterval()
         val autoScrollInterval by autoScrollIntervalPref.collectAsState()
-        val autoScrollSpeed = intervalToAutoScrollSpeed(autoScrollInterval)
+        val autoScrollSpeedPref = prefs.autoScrollSpeed()
+        val storedAutoScrollSpeed by autoScrollSpeedPref.collectAsState()
+        val autoScrollSpeed = resolveNovelAutoScrollSpeed(storedAutoScrollSpeed, autoScrollInterval)
         val autoScrollOffsetPref = prefs.autoScrollOffset()
         val autoScrollOffset by autoScrollOffsetPref.collectAsState()
         val autoScrollChapterEndBehaviorPref = prefs.autoScrollChapterEndBehavior()
@@ -1328,10 +1333,12 @@ object SettingsNovelReaderScreen : SearchableSettings {
                     value = autoScrollSpeed,
                     title = stringResource(AYMR.strings.novel_reader_auto_scroll_speed),
                     subtitle = autoScrollSpeed.toString(),
-                    valueRange = 1..100,
+                    valueRange = MIN_NOVEL_AUTO_SCROLL_SPEED..MAX_NOVEL_AUTO_SCROLL_SPEED,
                     enabled = true,
                     onValueChanged = {
-                        autoScrollIntervalPref.set(autoScrollSpeedToInterval(it.coerceIn(1, 100)))
+                        val clamped = it.coerceIn(MIN_NOVEL_AUTO_SCROLL_SPEED, MAX_NOVEL_AUTO_SCROLL_SPEED)
+                        autoScrollSpeedPref.set(clamped)
+                        autoScrollIntervalPref.set(autoScrollSpeedToInterval(clamped))
                         true
                     },
                 ),

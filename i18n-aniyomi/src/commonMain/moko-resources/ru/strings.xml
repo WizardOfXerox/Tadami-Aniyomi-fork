@@ -155,6 +155,9 @@
     <string name="pref_long_press_action">Действие при долгом нажатии</string>
     <string name="player_speed_gesture_reset_on_release">Сбрасывать скорость при отпускании жеста</string>
     <string name="player_speed_gesture_reset_on_release_summary">Жест скорости по долгому нажатию возвращает прежнюю скорость после отпускания. Отключите, чтобы сохранять выбранную скольжением скорость</string>
+    <string name="player_dynamic_speed_gesture">Динамический жест скорости</string>
+    <string name="player_dynamic_speed_gesture_summary">Горизонтальное скольжение при удержании меняет скорость. Отключите для фиксированной скорости при удержании</string>
+    <string name="player_long_press_hold_speed">Фиксированная скорость удержания</string>
     <string name="long_press_action_none">Нет</string>
     <string name="long_press_action_screenshot">Сделать скриншот</string>
     <string name="long_press_action_playback_speed">Динамическое изменение скорости</string>
@@ -333,6 +336,15 @@
     <string name="theme_onyx_gold">Ониксовые регалии</string>
     <string name="theme_sakura_noir">Затмение сакуры</string>
     <string name="theme_nebula_tide">Астральный прилив</string>
+    <string name="theme_nebula_tide_classic">Астральный прилив (классика)</string>
+    <string name="theme_custom">Свой цвет</string>
+    <string name="pref_custom_theme_color">Пользовательский цвет темы</string>
+    <string name="pref_custom_theme_color_hex">HEX-код (#RRGGBB)</string>
+    <string name="pref_custom_theme_color_presets">Пресеты</string>
+    <string name="custom_theme_color_invalid_hex">Введите корректный 6-значный HEX-цвет</string>
+    <string name="novel_batch_engine">Движок перевода</string>
+    <string name="novel_batch_engine_ai">AI-переводчик</string>
+    <string name="novel_batch_engine_google">Google Переводчик (быстро)</string>
     <string name="theme_event_horizon">Горизонт событий</string>
     <string name="pref_library_rows">Размер списка</string>
     <string name="pref_preserve_reading_position">Сохранение позиции чтения в прочитанных главах</string>
@@ -1052,6 +1064,12 @@
     <string name="pref_episode_list_density_comfortable">Обычная</string>
     <string name="pref_episode_list_density_compact">Компактная</string>
     <string name="pref_episode_list_density_dense">Плотная</string>
+    <string name="pref_settings_top_bar">Верхняя панель настроек</string>
+    <string name="pref_settings_top_bar_summary">Выберите, будет ли верхняя панель в настройках скрываться при прокрутке или оставаться закреплённой</string>
+    <string name="pref_settings_top_bar_scrollable">Прокручиваемая</string>
+    <string name="pref_settings_top_bar_fixed">Закреплённая</string>
+    <string name="pref_library_title_max_lines">Макс. строк заголовка</string>
+    <string name="pref_library_title_max_lines_summary">Максимальное число строк названия в библиотеке ранобэ и поиске (%d)</string>
     <string name="pref_bottom_nav_style">Компоновка нижней навигации</string>
     <string name="pref_category_motion">Анимация</string>
     <string name="pref_navigation_transition_mode">Режим анимации переходов</string>
@@ -3843,5 +3861,33 @@
     <string name="library_selection_category_progress">%1$s: %2$d из %3$d</string>
     <string name="library_selection_all_short">Все</string>
     <string name="library_selection_clear_short">Снять</string>
+
+    <!-- Chapter & Source Filter Search -->
+    <string name="hint_search_filters">Поиск жанров, тегов и фильтров</string>
+    <string name="hint_search_chapters">Поиск глав</string>
+    <string name="no_matching_chapters">Подходящие главы не найдены</string>
+
+    <!-- Manga AI Page Translation (#168) -->
+    <string name="manga_translate_action">Перевести страницу ИИ</string>
+    <string name="manga_translate_in_progress">Перевод страницы…</string>
+    <string name="manga_translate_badge">Переведено (%1$d)</string>
+    <string name="manga_translate_no_text_found">Текст на странице не найден</string>
+    <string name="manga_translate_hide_overlay">Скрыть перевод</string>
+    <string name="manga_translate_retry">Повторить</string>
+    <string name="manga_translate_missing_api_key">Укажите API-ключ с поддержкой Vision (Gemini, OpenRouter, Mistral, Nvidia или Ollama) в настройках перевода</string>
+    <string name="manga_translate_page_not_ready">Изображение страницы ещё загружается</string>
+
+    <!-- Persistent Episode Cache (#224) -->
+    <string name="pref_category_episode_cache">Кэш видео серий</string>
+    <string name="pref_persistent_episode_cache_enabled">Постоянный кэш серий</string>
+    <string name="pref_persistent_episode_cache_summary">Сохраняет потоковые диапазоны видео на диск для мгновенного воспроизведения и дозагрузки без повторного скачивания</string>
+    <string name="pref_persistent_episode_cache_retention">Срок хранения кэша</string>
+    <string name="pref_persistent_episode_cache_retention_hours">%1$d ч</string>
+    <string name="pref_persistent_episode_cache_retention_days">%1$d дн.</string>
+    <string name="pref_persistent_episode_cache_retention_unlimited">Бессрочно</string>
+    <string name="pref_persistent_episode_cache_max_episodes">Максимум серий в кэше</string>
+    <string name="pref_persistent_episode_cache_clear">Очистить кэш серий</string>
+    <string name="pref_persistent_episode_cache_usage">Серий: %1$d • %2$s</string>
+    <string name="pref_persistent_episode_cache_cleared">Кэш серий очищен</string>
 </resources>
 

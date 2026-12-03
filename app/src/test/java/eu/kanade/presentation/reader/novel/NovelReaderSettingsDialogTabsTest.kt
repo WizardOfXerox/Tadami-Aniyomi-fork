@@ -61,15 +61,15 @@ class NovelReaderSettingsDialogTabsTest {
     }
 
     @Test
-    fun `renderer availability disables webview in page reader mode`() {
+    fun `renderer availability keeps webview enabled in page reader mode`() {
         val availability = resolveRendererSettingsAvailability(
             pageReaderEnabled = true,
             showWebView = false,
             bionicReadingEnabled = false,
             bookModeEnabled = false,
         )
-        assertFalse(availability.preferWebViewEnabled)
-        assertEquals(RendererSettingDisableReason.PAGE_MODE, availability.preferWebViewReason)
+        assertTrue(availability.preferWebViewEnabled)
+        assertNull(availability.preferWebViewReason)
     }
 
     @Test

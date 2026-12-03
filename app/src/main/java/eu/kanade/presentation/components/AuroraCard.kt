@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import eu.kanade.presentation.components.buildAuroraCoverImageRequest
 import eu.kanade.presentation.entries.components.AuroraEntryDropdownMenu
+import eu.kanade.presentation.library.components.EntrySelectionCheckBadge
 import eu.kanade.presentation.theme.AuroraSurfaceLevel
 import eu.kanade.presentation.theme.AuroraTheme
 import eu.kanade.presentation.theme.resolveAuroraBorderColor
@@ -222,6 +223,17 @@ fun AuroraCard(
                             }
                         }
                     }
+                }
+
+                if (isSelected) {
+                    EntrySelectionCheckBadge(
+                        containerColor = colors.accent,
+                        contentColor = colors.textOnAccent,
+                        borderColor = colors.surface,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp),
+                    )
                 }
 
                 if (onClickContinueViewing != null) {

@@ -80,6 +80,8 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
+import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.SettingsTopBarBehavior
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AuroraBackground
 import eu.kanade.presentation.theme.AuroraColors
@@ -91,6 +93,9 @@ import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.LocalAppHaptics
+import tachiyomi.presentation.core.util.collectAsState
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import kotlin.math.roundToInt
 
 private val AuroraSettingsBottomContentInset = 16.dp
@@ -189,6 +194,53 @@ internal fun rememberAuroraQuickReturnTopBarScrollBehavior(
     }
 }
 
+internal fun shouldPinSettingsTopBar(
+    behavior: SettingsTopBarBehavior,
+    showTopBar: Boolean = true,
+): Boolean = !showTopBar || behavior == SettingsTopBarBehavior.FIXED
+
+@Composable
+internal fun rememberSettingsTopBarBehavior(): SettingsTopBarBehavior {
+    val uiPreferences = remember { runCatching { Injekt.get<UiPreferences>() }.getOrNull() }
+    return if (uiPreferences != null) {
+        val behavior by uiPreferences.settingsTopBarBehavior().collectAsState()
+        behavior
+    } else {
+        SettingsTopBarBehavior.SCROLLABLE
+    }
+}
+
+@Composable
+internal fun rememberSettingsTopBarScrollBehavior(
+    uiStyle: SettingsUiStyle,
+    behavior: SettingsTopBarBehavior,
+    showTopBar: Boolean = true,
+    state: TopAppBarState = rememberTopAppBarState(),
+    canScroll: () -> Boolean = { true },
+): TopAppBarScrollBehavior {
+    LaunchedEffect(behavior) {
+        if (behavior == SettingsTopBarBehavior.FIXED) {
+            state.heightOffset = 0f
+        }
+    }
+    if (shouldPinSettingsTopBar(behavior = behavior, showTopBar = showTopBar)) {
+        return TopAppBarDefaults.pinnedScrollBehavior(
+            state = state,
+            canScroll = canScroll,
+        )
+    }
+    return when (uiStyle) {
+        SettingsUiStyle.Aurora -> rememberAuroraQuickReturnTopBarScrollBehavior(
+            state = state,
+            canScroll = canScroll,
+        )
+        SettingsUiStyle.Classic -> TopAppBarDefaults.enterAlwaysScrollBehavior(
+            state = state,
+            canScroll = canScroll,
+        )
+    }
+}
+
 @Composable
 fun SettingsScaffold(
     title: String,
@@ -201,10 +253,20 @@ fun SettingsScaffold(
     topBarCanScroll: () -> Boolean = { true },
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    val topBarBehavior = rememberSettingsTopBarBehavior()
     CompositionLocalProvider(LocalSettingsUiStyle provides uiStyle) {
         when (uiStyle) {
             SettingsUiStyle.Classic -> {
+                val topBarState = rememberTopAppBarState()
+                val topBarScrollBehavior = rememberSettingsTopBarScrollBehavior(
+                    uiStyle = SettingsUiStyle.Classic,
+                    behavior = topBarBehavior,
+                    showTopBar = showTopBar,
+                    state = topBarState,
+                    canScroll = topBarCanScroll,
+                )
                 Scaffold(
+                    topBarScrollBehavior = topBarScrollBehavior,
                     topBar = if (showTopBar) {
                         { scrollBehavior ->
                             if (titleContent != null) {
@@ -234,14 +296,13 @@ fun SettingsScaffold(
                 val layoutDirection = LocalLayoutDirection.current
                 val topBarState = rememberTopAppBarState()
                 val hazeState = remember { HazeState() }
-                val topBarScrollBehavior = if (showTopBar) {
-                    rememberAuroraQuickReturnTopBarScrollBehavior(
-                        state = topBarState,
-                        canScroll = topBarCanScroll,
-                    )
-                } else {
-                    TopAppBarDefaults.pinnedScrollBehavior(topBarState)
-                }
+                val topBarScrollBehavior = rememberSettingsTopBarScrollBehavior(
+                    uiStyle = SettingsUiStyle.Aurora,
+                    behavior = topBarBehavior,
+                    showTopBar = showTopBar,
+                    state = topBarState,
+                    canScroll = topBarCanScroll,
+                )
                 Scaffold(
                     topBarScrollBehavior = topBarScrollBehavior,
                     containerColor = Color.Transparent,

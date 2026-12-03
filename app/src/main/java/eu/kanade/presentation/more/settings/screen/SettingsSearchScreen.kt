@@ -73,8 +73,8 @@ import eu.kanade.presentation.more.settings.SettingsAuroraBackground
 import eu.kanade.presentation.more.settings.SettingsUiStyle
 import eu.kanade.presentation.more.settings.auroraCardStyle
 import eu.kanade.presentation.more.settings.canScroll
-import eu.kanade.presentation.more.settings.rememberAuroraQuickReturnTopBarScrollBehavior
 import eu.kanade.presentation.more.settings.rememberResolvedSettingsUiStyle
+import eu.kanade.presentation.more.settings.rememberSettingsTopBarScrollBehavior
 import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsAdvancedScreen
 import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsAudioScreen
 import eu.kanade.presentation.more.settings.screen.player.PlayerSettingsDecoderScreen
@@ -117,16 +117,15 @@ class SettingsSearchScreen(
         val listState = rememberLazyListState()
         val uiPreferences = remember { Injekt.get<UiPreferences>() }
         val darkRimLightEnabled by uiPreferences.auroraDarkRimLightEnabled().collectAsState()
+        val settingsTopBarBehavior by uiPreferences.settingsTopBarBehavior().collectAsState()
         val topBarState = rememberTopAppBarState()
         val settingsHazeState = if (isAurora) remember { HazeState() } else null
-        val topBarScrollBehavior = if (isAurora) {
-            rememberAuroraQuickReturnTopBarScrollBehavior(
-                state = topBarState,
-                canScroll = { listState.canScroll() },
-            )
-        } else {
-            TopAppBarDefaults.pinnedScrollBehavior(topBarState)
-        }
+        val topBarScrollBehavior = rememberSettingsTopBarScrollBehavior(
+            uiStyle = uiStyle,
+            behavior = settingsTopBarBehavior,
+            state = topBarState,
+            canScroll = { listState.canScroll() },
+        )
 
         // Hide keyboard on change screen
         DisposableEffect(Unit) {

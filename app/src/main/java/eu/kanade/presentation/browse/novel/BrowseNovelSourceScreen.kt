@@ -84,6 +84,7 @@ import tachiyomi.domain.entries.novel.model.Novel
 import tachiyomi.domain.entries.novel.model.NovelCover
 import tachiyomi.domain.items.chapter.model.NoChaptersException
 import tachiyomi.domain.library.model.LibraryDisplayMode
+import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.source.novel.model.StubNovelSource
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.Badge
@@ -114,6 +115,9 @@ fun BrowseNovelSourceContent(
 ) {
     val context = LocalContext.current
     val translationPreferences = remember { Injekt.get<UiPreferences>() }
+    val libraryPreferences = remember { Injekt.get<LibraryPreferences>() }
+    val titleMaxLines by libraryPreferences.titleMaxLines().collectPreferenceAsState()
+    val resolvedTitleMaxLines = titleMaxLines.coerceIn(1, 4)
     val browseTitleTranslationEnabled by translationPreferences
         .auroraEntryTranslationEnabled()
         .collectPreferenceAsState()
@@ -197,6 +201,7 @@ fun BrowseNovelSourceContent(
                 favoriteNovelUrls = favoriteNovelUrls,
                 sourceLanguage = source?.lang,
                 contentPadding = effectiveContentPadding,
+                titleMaxLines = resolvedTitleMaxLines,
                 translationEnabled = browseTitleTranslationEnabled,
                 allowedSourceFamilies = browseTitleTranslationSourceFamilies,
                 onNovelClick = onNovelClick,
@@ -211,6 +216,7 @@ fun BrowseNovelSourceContent(
                 columns = GridCells.Fixed(2),
                 sourceLanguage = source?.lang,
                 contentPadding = effectiveContentPadding,
+                titleMaxLines = resolvedTitleMaxLines,
                 translationEnabled = browseTitleTranslationEnabled,
                 allowedSourceFamilies = browseTitleTranslationSourceFamilies,
                 onNovelClick = onNovelClick,
@@ -225,6 +231,7 @@ fun BrowseNovelSourceContent(
                 sourceLanguage = source?.lang,
                 contentPadding = effectiveContentPadding,
                 showTitle = true,
+                titleMaxLines = resolvedTitleMaxLines,
                 translationEnabled = browseTitleTranslationEnabled,
                 allowedSourceFamilies = browseTitleTranslationSourceFamilies,
                 onNovelClick = onNovelClick,
@@ -239,6 +246,7 @@ fun BrowseNovelSourceContent(
                 sourceLanguage = source?.lang,
                 contentPadding = effectiveContentPadding,
                 showTitle = false,
+                titleMaxLines = resolvedTitleMaxLines,
                 translationEnabled = browseTitleTranslationEnabled,
                 allowedSourceFamilies = browseTitleTranslationSourceFamilies,
                 onNovelClick = onNovelClick,
@@ -254,6 +262,7 @@ private fun NovelListContent(
     favoriteNovelUrls: Set<String>,
     sourceLanguage: String?,
     contentPadding: PaddingValues,
+    titleMaxLines: Int,
     translationEnabled: Boolean,
     allowedSourceFamilies: Set<String>,
     onNovelClick: (Novel) -> Unit,
@@ -305,6 +314,7 @@ private fun NovelListContent(
                     novel = novel,
                     title = translatedTitle,
                     isFavorite = isFavorite,
+                    titleMaxLines = titleMaxLines,
                     onClick = { onNovelClick(novel) },
                     onLongClick = onNovelLongClick?.let { callback -> { callback(novel) } } ?: {},
                 )
@@ -326,6 +336,7 @@ private fun NovelComfortableGridContent(
     columns: GridCells,
     sourceLanguage: String?,
     contentPadding: PaddingValues,
+    titleMaxLines: Int,
     translationEnabled: Boolean,
     allowedSourceFamilies: Set<String>,
     onNovelClick: (Novel) -> Unit,
@@ -378,6 +389,7 @@ private fun NovelComfortableGridContent(
                 novel = novel,
                 title = translatedTitle,
                 isFavorite = isFavorite,
+                titleMaxLines = titleMaxLines,
                 onClick = { onNovelClick(novel) },
                 onLongClick = onNovelLongClick?.let { callback -> { callback(novel) } } ?: {},
             )
@@ -399,6 +411,7 @@ private fun NovelCompactGridContent(
     sourceLanguage: String?,
     contentPadding: PaddingValues,
     showTitle: Boolean,
+    titleMaxLines: Int,
     translationEnabled: Boolean,
     allowedSourceFamilies: Set<String>,
     onNovelClick: (Novel) -> Unit,
@@ -449,6 +462,7 @@ private fun NovelCompactGridContent(
                 novel = novel,
                 title = translatedTitle.takeIf { showTitle },
                 isFavorite = isFavorite,
+                titleMaxLines = titleMaxLines,
                 onClick = { onNovelClick(novel) },
                 onLongClick = onNovelLongClick?.let { callback -> { callback(novel) } } ?: {},
             )
@@ -475,6 +489,7 @@ private fun NovelSourcePosterItem(
     novel: Novel,
     title: String?,
     isFavorite: Boolean,
+    titleMaxLines: Int,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -510,7 +525,7 @@ private fun NovelSourcePosterItem(
                 Text(
                     text = title,
                     modifier = Modifier.padding(6.dp),
-                    maxLines = 2,
+                    maxLines = titleMaxLines,
                     overflow = TextOverflow.Ellipsis,
                     fontSize = 12.sp,
                     lineHeight = 15.sp,
@@ -568,7 +583,7 @@ private fun NovelSourcePosterItem(
                         .fillMaxWidth()
                         .padding(horizontal = 7.dp)
                         .padding(bottom = 7.dp),
-                    maxLines = 2,
+                    maxLines = titleMaxLines,
                     overflow = TextOverflow.Ellipsis,
                     fontSize = 12.sp,
                     lineHeight = 15.sp,
@@ -601,6 +616,7 @@ private fun BrowseNovelSourceListRow(
     novel: Novel,
     title: String,
     isFavorite: Boolean,
+    titleMaxLines: Int,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
@@ -627,7 +643,7 @@ private fun BrowseNovelSourceListRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                maxLines = 1,
+                maxLines = titleMaxLines,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,

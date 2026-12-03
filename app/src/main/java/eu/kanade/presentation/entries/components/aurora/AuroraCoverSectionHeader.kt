@@ -211,13 +211,15 @@ fun AuroraHeaderFilterChip(
                     modifier = Modifier.size(13.dp),
                 )
             }
-            Text(
-                text = text,
-                color = contentColor,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
+            if (text.isNotEmpty()) {
+                Text(
+                    text = text,
+                    color = contentColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

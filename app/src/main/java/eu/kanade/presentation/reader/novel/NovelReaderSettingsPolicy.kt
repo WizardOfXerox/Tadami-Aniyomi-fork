@@ -93,7 +93,7 @@ internal fun resolveRendererSettingsAvailability(
     bionicReadingEnabled: Boolean,
     bookModeEnabled: Boolean = false,
 ): RendererSettingsAvailability {
-    val preferWebViewReason = if (pageReaderEnabled) RendererSettingDisableReason.PAGE_MODE else null
+    val preferWebViewReason = null
     val richNativeReason = when {
         bookModeEnabled -> RendererSettingDisableReason.WEBVIEW_ACTIVE
         showWebView && !bookModeEnabled -> RendererSettingDisableReason.WEBVIEW_ACTIVE

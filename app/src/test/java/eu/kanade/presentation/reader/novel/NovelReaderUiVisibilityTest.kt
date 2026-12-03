@@ -2299,8 +2299,8 @@ class NovelReaderUiVisibilityTest {
     }
 
     @Test
-    fun `page reader preference overrides webview when parsed content exists`() {
-        assertFalse(
+    fun `page reader preference respects webview toggle when parsed content exists`() {
+        assertTrue(
             shouldStartInWebView(
                 preferWebViewRenderer = true,
                 richNativeRendererExperimentalEnabled = false,
@@ -2309,9 +2309,18 @@ class NovelReaderUiVisibilityTest {
                 richContentUnsupportedFeaturesDetected = false,
             ),
         )
+        assertFalse(
+            shouldStartInWebView(
+                preferWebViewRenderer = false,
+                richNativeRendererExperimentalEnabled = false,
+                pageReaderEnabled = true,
+                contentBlocksCount = 5,
+                richContentUnsupportedFeaturesDetected = false,
+            ),
+        )
         assertTrue(
             shouldStartInWebView(
-                preferWebViewRenderer = true,
+                preferWebViewRenderer = false,
                 richNativeRendererExperimentalEnabled = false,
                 pageReaderEnabled = true,
                 contentBlocksCount = 0,
@@ -2365,11 +2374,21 @@ class NovelReaderUiVisibilityTest {
     }
 
     @Test
-    fun `runtime sync disables webview immediately when page reader becomes active`() {
-        assertFalse(
+    fun `runtime sync keeps webview active when page reader becomes active with webview preference`() {
+        assertTrue(
             syncShowWebViewWithReaderSettings(
                 currentShowWebView = true,
                 preferWebViewRenderer = true,
+                richNativeRendererExperimentalEnabled = false,
+                pageReaderEnabled = true,
+                contentBlocksCount = 5,
+                richContentUnsupportedFeaturesDetected = false,
+            ),
+        )
+        assertFalse(
+            syncShowWebViewWithReaderSettings(
+                currentShowWebView = true,
+                preferWebViewRenderer = false,
                 richNativeRendererExperimentalEnabled = false,
                 pageReaderEnabled = true,
                 contentBlocksCount = 5,
@@ -2764,8 +2783,8 @@ class NovelReaderUiVisibilityTest {
             showWebView = false,
             bionicReadingEnabled = false,
         )
-        assertFalse(pageModeState.preferWebViewEnabled)
-        assertTrue(pageModeState.preferWebViewReason == RendererSettingDisableReason.PAGE_MODE)
+        assertTrue(pageModeState.preferWebViewEnabled)
+        assertTrue(pageModeState.preferWebViewReason == null)
         assertTrue(pageModeState.richNativeEnabled)
         assertTrue(pageModeState.richNativeReason == null)
 

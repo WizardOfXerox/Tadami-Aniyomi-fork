@@ -250,11 +250,19 @@ internal fun AuroraLibraryListRow(
             }
         }
 
-        if (badgeData.hasAny || onClickContinueViewing != null) {
+        if (badgeData.hasAny || onClickContinueViewing != null || isSelected) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                if (isSelected) {
+                    EntrySelectionCheckBadge(
+                        containerColor = colors.accent,
+                        contentColor = colors.textOnAccent,
+                        borderColor = colors.surface,
+                    )
+                }
+
                 if (badgeData.hasAny) {
                     AuroraLibraryListBadgeGroup(badgeData = badgeData)
                 }

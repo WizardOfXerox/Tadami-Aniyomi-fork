@@ -29,6 +29,7 @@ import eu.kanade.tachiyomi.data.download.manga.model.MangaDownload
 import eu.kanade.tachiyomi.data.saver.Image
 import eu.kanade.tachiyomi.data.saver.ImageSaver
 import eu.kanade.tachiyomi.data.saver.Location
+import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.HttpSource
@@ -43,6 +44,14 @@ import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.model.daysOnShelf
 import eu.kanade.tachiyomi.ui.reader.model.shouldCelebrateFinale
 import eu.kanade.tachiyomi.ui.reader.model.shouldRecordCompletion
+import eu.kanade.tachiyomi.ui.reader.novel.setting.NovelReaderPreferences
+import eu.kanade.tachiyomi.ui.reader.translation.MangaPageTranslationKey
+import eu.kanade.tachiyomi.ui.reader.translation.MangaPageTranslationResult
+import eu.kanade.tachiyomi.ui.reader.translation.MangaPageTranslationService
+import eu.kanade.tachiyomi.ui.reader.translation.MangaPageTranslationState
+import eu.kanade.tachiyomi.ui.reader.translation.MangaTranslatedRegion
+import kotlinx.serialization.json.Json
+import tachiyomi.i18n.aniyomi.AYMR
 import eu.kanade.tachiyomi.ui.reader.setting.MangaReaderPageDimensions
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
@@ -257,6 +266,17 @@ class ReaderViewModel @JvmOverloads constructor(
     private val connectivityManager: ConnectivityManager by lazy {
         Injekt.get<Application>().connectivityManager
     }
+    private val appContext: Application by lazy { Injekt.get<Application>() }
+    private val novelReaderPreferences: NovelReaderPreferences by lazy { Injekt.get() }
+    private val pageTranslationService: MangaPageTranslationService by lazy {
+        MangaPageTranslationService(
+            client = Injekt.get<NetworkHelper>().client,
+            json = Injekt.get<Json>(),
+            novelReaderPreferences = novelReaderPreferences,
+        )
+    }
+    private val translatedPagesCache = mutableMapOf<MangaPageTranslationKey, List<MangaTranslatedRegion>>()
+    private var pageTranslationJob: Job? = null
 
     /**
      * Serializes all last_page_read DB writes (page-select, webtoon scroll flush, mode-switch
@@ -1021,10 +1041,38 @@ class ReaderViewModel @JvmOverloads constructor(
         } else {
             null
         }
+        val selectedChapterId = selectedChapter.chapter.id
+        val targetLang = novelReaderPreferences.geminiTargetLang().get().ifBlank { "English" }
+        val cachedRegions = selectedChapterId?.let { id ->
+            translatedPagesCache[
+                MangaPageTranslationKey(
+                    chapterId = id,
+                    pageIndex = pageIndex,
+                    targetLanguage = targetLang,
+                ),
+            ]
+        }
         mutableState.update {
             it.copy(
                 currentPage = pageIndex + 1,
                 estimatedMinutesLeft = estimatedMinutes,
+                pageTranslation = if (cachedRegions != null) {
+                    MangaPageTranslationState(
+                        chapterId = selectedChapterId,
+                        pageIndex = pageIndex,
+                        targetLanguage = targetLang,
+                        overlayVisible = it.pageTranslation.overlayVisible,
+                        regions = cachedRegions,
+                    )
+                } else {
+                    MangaPageTranslationState(
+                        chapterId = selectedChapterId,
+                        pageIndex = pageIndex,
+                        targetLanguage = targetLang,
+                        overlayVisible = false,
+                        regions = emptyList(),
+                    )
+                },
             )
         }
         // Reset the intra-page offset only on an actual page turn. On a viewer recreation
@@ -1852,6 +1900,148 @@ class ReaderViewModel @JvmOverloads constructor(
         mutableState.update { it.copy(brightnessOverlayValue = value) }
     }
 
+    fun translateOrToggleCurrentPage() {
+        val currentState = state.value
+        val currChapter = currentState.viewerChapters?.currChapter ?: return
+        val chapterId = currChapter.chapter.id ?: return
+        val pageIndex = (currentState.currentPage - 1).coerceAtLeast(0)
+        val page = currChapter.pages?.getOrNull(pageIndex) ?: return
+        val targetLang = novelReaderPreferences.geminiTargetLang().get().ifBlank { "English" }
+        val key = MangaPageTranslationKey(
+            chapterId = chapterId,
+            pageIndex = pageIndex,
+            targetLanguage = targetLang,
+        )
+        val cached = translatedPagesCache[key]
+        if (cached != null && currentState.pageTranslation.pageIndex == pageIndex) {
+            mutableState.update {
+                it.copy(
+                    pageTranslation = MangaPageTranslationState(
+                        chapterId = chapterId,
+                        pageIndex = pageIndex,
+                        targetLanguage = targetLang,
+                        overlayVisible = !it.pageTranslation.overlayVisible,
+                        regions = cached,
+                    ),
+                )
+            }
+            return
+        }
+        runPageTranslation(page = page, targetLanguage = targetLang)
+    }
+
+    fun retranslateCurrentPage() {
+        val currentState = state.value
+        val currChapter = currentState.viewerChapters?.currChapter ?: return
+        val pageIndex = (currentState.currentPage - 1).coerceAtLeast(0)
+        val page = currChapter.pages?.getOrNull(pageIndex) ?: return
+        val targetLang = novelReaderPreferences.geminiTargetLang().get().ifBlank { "English" }
+        runPageTranslation(page = page, targetLanguage = targetLang)
+    }
+
+    fun dismissPageTranslationOverlay() {
+        mutableState.update {
+            it.copy(
+                pageTranslation = it.pageTranslation.copy(
+                    overlayVisible = false,
+                    errorMessage = null,
+                ),
+            )
+        }
+    }
+
+    private fun runPageTranslation(
+        page: ReaderPage,
+        targetLanguage: String,
+    ) {
+        val chapterId = page.chapter.chapter.id ?: return
+        val pageIndex = page.index
+        pageTranslationJob?.cancel()
+        mutableState.update {
+            it.copy(
+                pageTranslation = MangaPageTranslationState(
+                    chapterId = chapterId,
+                    pageIndex = pageIndex,
+                    targetLanguage = targetLanguage,
+                    isTranslating = true,
+                    overlayVisible = false,
+                    regions = emptyList(),
+                    errorMessage = null,
+                ),
+            )
+        }
+        pageTranslationJob = viewModelScope.launchIO {
+            val imageBytes = runCatching { page.stream?.invoke()?.use { it.readBytes() } }.getOrNull()
+            if (imageBytes == null || imageBytes.isEmpty()) {
+                mutableState.update {
+                    if (it.currentPage - 1 == pageIndex && it.currentChapter?.chapter?.id == chapterId) {
+                        it.copy(
+                            pageTranslation = it.pageTranslation.copy(
+                                isTranslating = false,
+                                errorMessage = appContext.getString(AYMR.strings.manga_translate_page_not_ready.resourceId),
+                            ),
+                        )
+                    } else {
+                        it
+                    }
+                }
+                return@launchIO
+            }
+
+            when (val result = pageTranslationService.translatePageImage(imageBytes, targetLanguage)) {
+                is MangaPageTranslationResult.Success -> {
+                    val key = MangaPageTranslationKey(chapterId, pageIndex, targetLanguage)
+                    translatedPagesCache[key] = result.regions
+                    mutableState.update {
+                        if (it.currentPage - 1 == pageIndex && it.currentChapter?.chapter?.id == chapterId) {
+                            it.copy(
+                                pageTranslation = MangaPageTranslationState(
+                                    chapterId = chapterId,
+                                    pageIndex = pageIndex,
+                                    targetLanguage = targetLanguage,
+                                    isTranslating = false,
+                                    overlayVisible = true,
+                                    regions = result.regions,
+                                    errorMessage = null,
+                                ),
+                            )
+                        } else {
+                            it
+                        }
+                    }
+                }
+                MangaPageTranslationResult.MissingConfiguration -> {
+                    mutableState.update {
+                        if (it.currentPage - 1 == pageIndex && it.currentChapter?.chapter?.id == chapterId) {
+                            it.copy(
+                                pageTranslation = it.pageTranslation.copy(
+                                    isTranslating = false,
+                                    errorMessage = appContext.getString(AYMR.strings.manga_translate_missing_api_key.resourceId),
+                                ),
+                            )
+                        } else {
+                            it
+                        }
+                    }
+                }
+                is MangaPageTranslationResult.Failure -> {
+                    mutableState.update {
+                        if (it.currentPage - 1 == pageIndex && it.currentChapter?.chapter?.id == chapterId) {
+                            it.copy(
+                                pageTranslation = it.pageTranslation.copy(
+                                    isTranslating = false,
+                                    errorMessage = result.message,
+                                ),
+                            )
+                        } else {
+                            it
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /**
      * Toggles auto-scroll on/off.
      */
@@ -2141,6 +2331,9 @@ class ReaderViewModel @JvmOverloads constructor(
         val autoScrollEnabled: Boolean = false,
         val autoScrollSpeed: Int = 50,
         val isAutoScrollExpanded: Boolean = false,
+
+        // Manga AI page translation (#168)
+        val pageTranslation: MangaPageTranslationState = MangaPageTranslationState(),
     ) {
         val currentChapter: ReaderChapter?
             get() = viewerChapters?.currChapter
@@ -2272,14 +2465,16 @@ internal fun prepareAdjacentChapterSwitch(
 private const val WEBTOON_PROGRESS_SAVE_DEBOUNCE_MILLIS = 350L
 
 internal fun resolveInitialAutoScrollSpeed(readerPreferences: ReaderPreferences): Int {
-    return readerPreferences.autoScrollSpeed().get().coerceIn(1, 100)
+    return eu.kanade.tachiyomi.ui.reader.viewer.autoscroll.AutoScrollControlLogic.clampSpeed(
+        readerPreferences.autoScrollSpeed().get(),
+    )
 }
 
 internal fun persistAutoScrollSpeed(
     readerPreferences: ReaderPreferences,
     speed: Int,
 ): Int {
-    val clampedSpeed = speed.coerceIn(1, 100)
+    val clampedSpeed = eu.kanade.tachiyomi.ui.reader.viewer.autoscroll.AutoScrollControlLogic.clampSpeed(speed)
     readerPreferences.autoScrollSpeed().set(clampedSpeed)
     return clampedSpeed
 }

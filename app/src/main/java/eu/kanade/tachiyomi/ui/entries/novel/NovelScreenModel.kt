@@ -3457,6 +3457,7 @@ class NovelScreenModel(
             /** Set when a build was refused because some chapters are not downloaded yet. */
             val bookMissingChapterCount: Int? = null,
             val deletionProgress: ChapterDeletionProgress? = null,
+            val chapterSearchQuery: String = "",
         ) : State {
             /**
              * True when the compiled book was built from a different chapter set than the title
@@ -3540,6 +3541,7 @@ class NovelScreenModel(
                     chapterPageEnabled = chapterPageEnabled,
                     visibleUrls = chapterPageVisibleUrls,
                     downloadedIds = downloadedChapterIds,
+                    chapterSearchQuery = chapterSearchQuery,
                 )
                 val displayChapters = displayChaptersForProcessing()
                 val chapterSort = Comparator(getNovelChapterSort(novel))
@@ -3555,7 +3557,12 @@ class NovelScreenModel(
                             applyFilter(novel.effectiveDownloadedFilter(downloadedOnly)) {
                                 chapter.id in downloadedChapterIds
                             } &&
-                            applyFilter(novel.bookmarkedFilter) { chapter.bookmark }
+                            applyFilter(novel.bookmarkedFilter) { chapter.bookmark } &&
+                            eu.kanade.presentation.entries.components.matchesChapterSearchQuery(
+                                name = chapter.name,
+                                scanlator = chapter.scanlator,
+                                query = chapterSearchQuery,
+                            )
                     }
                     .sortedWith(chapterSort)
                     .toList()
@@ -3599,6 +3606,7 @@ class NovelScreenModel(
                 @JvmField val chapterPageEnabled: Boolean,
                 @JvmField val visibleUrls: Set<String>,
                 @JvmField val downloadedIds: Set<Long>,
+                @JvmField val chapterSearchQuery: String,
             ) {
                 fun matches(state: Success): Boolean {
                     return display === state.displayChaptersForProcessing() &&
@@ -3611,10 +3619,15 @@ class NovelScreenModel(
                         sortDescending == state.novel.sortDescending() &&
                         chapterPageEnabled == state.chapterPageEnabled &&
                         visibleUrls === state.chapterPageVisibleUrls &&
-                        downloadedIds === state.downloadedChapterIds
+                        downloadedIds === state.downloadedChapterIds &&
+                        chapterSearchQuery == state.chapterSearchQuery
                 }
             }
         }
+    }
+
+    fun updateChapterSearchQuery(query: String) {
+        updateSuccessState { it.copy(chapterSearchQuery = query) }
     }
 
     fun showTrackDialog() {
@@ -3636,6 +3649,7 @@ class NovelScreenModel(
         rangeStart: Int,
         rangeEnd: Int,
         forceRetranslate: Boolean,
+        useGoogleTranslate: Boolean = false,
     ) {
         val state = successState ?: return
         screenModelScope.launchIO {
@@ -3658,11 +3672,23 @@ class NovelScreenModel(
                 }
 
                 val batchRules = novelReaderPreferences.enabledReplaceRules()
-                val readerSettings = resolveProfileReaderSettings(
+                val baseSettings = resolveProfileReaderSettings(
                     sourceId = state.novel.source,
                     rules = batchRules,
                     fallbackOnError = false,
                 )
+                val readerSettings = if (useGoogleTranslate) {
+                    baseSettings.copy(
+                        geminiEnabled = true,
+                        translationProvider = eu.kanade.tachiyomi.ui.reader.novel.setting.NovelTranslationProvider.GOOGLE,
+                        connectionProfile = null,
+                        translationProfile = null,
+                        geminiSourceLang = novelReaderPreferences.googleTranslationSourceLang().get(),
+                        geminiTargetLang = novelReaderPreferences.googleTranslationTargetLang().get(),
+                    )
+                } else {
+                    baseSettings
+                }
                 val batchReplaceRulesFingerprint = replaceRulesFingerprint(batchRules)
                 val translationCacheRequirements = readerSettings.toTranslationCacheRequirements(
                     replaceRulesFingerprint = batchReplaceRulesFingerprint,

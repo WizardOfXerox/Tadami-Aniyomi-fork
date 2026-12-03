@@ -252,6 +252,9 @@
     <string name="pref_long_press_action">Long press action</string>
     <string name="player_speed_gesture_reset_on_release">Reset speed on gesture release</string>
     <string name="player_speed_gesture_reset_on_release_summary">The long-press speed gesture returns to the previous speed when released. Disable to keep the speed you slid to</string>
+    <string name="player_dynamic_speed_gesture">Dynamic speed gesture</string>
+    <string name="player_dynamic_speed_gesture_summary">Slide horizontally while long-pressing to adjust speed dynamically. Disable for a fixed hold speed</string>
+    <string name="player_long_press_hold_speed">Fixed hold speed</string>
     <string name="long_press_action_none">None</string>
     <string name="long_press_action_screenshot">Take screenshot</string>
     <string name="long_press_action_playback_speed">Dynamic playback speed</string>
@@ -507,6 +510,15 @@
     <string name="theme_onyx_gold">Onyx Regalia</string>
     <string name="theme_sakura_noir">Sakura Eclipse</string>
     <string name="theme_nebula_tide">Astral Tide</string>
+    <string name="theme_nebula_tide_classic">Astral Tide (Classic)</string>
+    <string name="theme_custom">Custom</string>
+    <string name="pref_custom_theme_color">Custom theme color</string>
+    <string name="pref_custom_theme_color_hex">Hex color (#RRGGBB)</string>
+    <string name="pref_custom_theme_color_presets">Presets</string>
+    <string name="custom_theme_color_invalid_hex">Enter a valid 6-digit hex color</string>
+    <string name="novel_batch_engine">Translation engine</string>
+    <string name="novel_batch_engine_ai">AI Translator</string>
+    <string name="novel_batch_engine_google">Google Translate (Fast)</string>
     <string name="theme_event_horizon">Event Horizon</string>
     <string name="pref_library_rows">List size</string>
     <!-- Reader section -->
@@ -1360,6 +1372,12 @@
     <string name="pref_episode_list_density_comfortable">Comfortable</string>
     <string name="pref_episode_list_density_compact">Compact</string>
     <string name="pref_episode_list_density_dense">Dense</string>
+    <string name="pref_settings_top_bar">Settings top bar</string>
+    <string name="pref_settings_top_bar_summary">Choose whether the top app bar in Settings hides while scrolling or stays fixed</string>
+    <string name="pref_settings_top_bar_scrollable">Scrollable</string>
+    <string name="pref_settings_top_bar_fixed">Fixed</string>
+    <string name="pref_library_title_max_lines">Max title lines</string>
+    <string name="pref_library_title_max_lines_summary">Maximum number of title lines displayed in novel library and browse (%d)</string>
     <string name="action_filter_unseen">Unseen</string>
     <string name="action_global_manga_search">Global Manga Search</string>
     <string name="action_global_anime_search">Global Anime Search</string>
@@ -3804,4 +3822,32 @@
     <string name="library_selection_category_progress">%1$s: %2$d of %3$d</string>
     <string name="library_selection_all_short">All</string>
     <string name="library_selection_clear_short">Clear</string>
+
+    <!-- Chapter & Source Filter Search -->
+    <string name="hint_search_filters">Search genres, tags, or filters</string>
+    <string name="hint_search_chapters">Search chapters</string>
+    <string name="no_matching_chapters">No matching chapters</string>
+
+    <!-- Manga AI Page Translation (#168) -->
+    <string name="manga_translate_action">Translate page with AI</string>
+    <string name="manga_translate_in_progress">Translating page…</string>
+    <string name="manga_translate_badge">Translated (%1$d)</string>
+    <string name="manga_translate_no_text_found">No text bubbles found</string>
+    <string name="manga_translate_hide_overlay">Hide overlay</string>
+    <string name="manga_translate_retry">Re-translate</string>
+    <string name="manga_translate_missing_api_key">Configure an AI Vision API key (Gemini, OpenRouter, Mistral, Nvidia, or Ollama) in Translation settings</string>
+    <string name="manga_translate_page_not_ready">Page image is not loaded yet</string>
+
+    <!-- Persistent Episode Cache (#224) -->
+    <string name="pref_category_episode_cache">Episode video cache</string>
+    <string name="pref_persistent_episode_cache_enabled">Persistent episode cache</string>
+    <string name="pref_persistent_episode_cache_summary">Keep streamed episode video ranges on disk so replaying or downloading reuses cached bytes</string>
+    <string name="pref_persistent_episode_cache_retention">Cache retention</string>
+    <string name="pref_persistent_episode_cache_retention_hours">%1$d hours</string>
+    <string name="pref_persistent_episode_cache_retention_days">%1$d days</string>
+    <string name="pref_persistent_episode_cache_retention_unlimited">Unlimited</string>
+    <string name="pref_persistent_episode_cache_max_episodes">Maximum cached episodes</string>
+    <string name="pref_persistent_episode_cache_clear">Clear cached episode data</string>
+    <string name="pref_persistent_episode_cache_usage">%1$d episodes • %2$s</string>
+    <string name="pref_persistent_episode_cache_cleared">Episode cache cleared</string>
 </resources>

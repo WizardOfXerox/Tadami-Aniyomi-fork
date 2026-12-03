@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FileDownloadOff
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.rounded.Translate
@@ -193,6 +194,7 @@ fun NovelScreen(
     onToggleReadAsBook: ((Boolean) -> Unit)? = null,
     onToggleSort: (() -> Unit)? = null,
     onToggleUnreadFilter: (() -> Unit)? = null,
+    onChapterSearchQueryChanged: (String) -> Unit = {},
 ) {
     val uiPreferences = Injekt.get<UiPreferences>()
     val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
@@ -293,11 +295,15 @@ fun NovelScreen(
             onDeleteBookSourceChaptersClicked = onDeleteBookSourceChaptersClicked,
             onDeleteBookClicked = onDeleteBookClicked,
             onToggleReadAsBook = onToggleReadAsBook,
+            onChapterSearchQueryChanged = onChapterSearchQueryChanged,
         )
         return
     }
 
     // Standard implementation (non-Aurora)
+    var chapterSearchVisible by androidx.compose.runtime.saveable.rememberSaveable(state.novel.id) {
+        mutableStateOf(state.chapterSearchQuery.isNotBlank())
+    }
     val chapters = state.processedChapters
     val groupedByChapter = false
     val groupedByVolume = remember(chapters, selectedScanlator) { shouldGroupNovelChaptersByVolume(chapters) }
@@ -349,8 +355,14 @@ fun NovelScreen(
                 else -> emptySet()
             }
         }
-    var expandedGroupKeys by remember(chapters, selectedScanlator, groupedByVolume) {
-        mutableStateOf(initialExpandedGroupKeys)
+    var expandedGroupKeys by remember(chapters, selectedScanlator, groupedByVolume, state.chapterSearchQuery) {
+        mutableStateOf(
+            if (state.chapterSearchQuery.isNotBlank()) {
+                allGroupKeys
+            } else {
+                initialExpandedGroupKeys
+            },
+        )
     }
     val chapterDisplayData =
         remember(chapters, selectedScanlator, expandedGroupKeys, groupedByChapter, groupedByVolume) {
@@ -943,37 +955,77 @@ fun NovelScreen(
                     key = NOVEL_CLASSIC_CHAPTERS_HEADER_KEY,
                     contentType = NOVEL_CLASSIC_CHAPTERS_HEADER_KEY,
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = MaterialTheme.padding.medium,
-                                vertical = MaterialTheme.padding.small,
-                            ),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(MR.strings.chapters),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        if (state.filterActive) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    horizontal = MaterialTheme.padding.medium,
+                                    vertical = MaterialTheme.padding.small,
+                                ),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(MR.strings.chapters),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.FilterList,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.active,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = stringResource(MR.strings.action_filter),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.active,
-                                )
+                                if (state.filterActive) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.FilterList,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.active,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(MR.strings.action_filter),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.active,
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (chapterSearchVisible) {
+                                            chapterSearchVisible = false
+                                            if (state.chapterSearchQuery.isNotEmpty()) {
+                                                onChapterSearchQueryChanged("")
+                                            }
+                                        } else {
+                                            chapterSearchVisible = true
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Search,
+                                        contentDescription = stringResource(AYMR.strings.hint_search_chapters),
+                                        tint = if (chapterSearchVisible || state.chapterSearchQuery.isNotBlank()) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
                             }
+                        }
+                        if (chapterSearchVisible || state.chapterSearchQuery.isNotBlank()) {
+                            eu.kanade.presentation.entries.components.ChapterSearchBar(
+                                query = state.chapterSearchQuery,
+                                onQueryChange = onChapterSearchQueryChanged,
+                                onClose = {
+                                    chapterSearchVisible = false
+                                    onChapterSearchQueryChanged("")
+                                },
+                                isAurora = false,
+                            )
                         }
                     }
                 }
@@ -1040,6 +1092,23 @@ fun NovelScreen(
                                     contentDescription = stringResource(MR.strings.spen_next_page),
                                 )
                             }
+                        }
+                    }
+                }
+
+                if (visibleRows.isEmpty() && state.chapterSearchQuery.isNotBlank()) {
+                    item(key = "chapter-search-empty") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(AYMR.strings.no_matching_chapters),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }

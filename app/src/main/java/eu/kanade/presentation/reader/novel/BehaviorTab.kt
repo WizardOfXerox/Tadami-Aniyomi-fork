@@ -28,6 +28,7 @@ import eu.kanade.tachiyomi.ui.reader.novel.setting.NovelReaderPreferences
 import kotlinx.collections.immutable.persistentMapOf
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 import kotlin.math.roundToInt
 
 @Composable
@@ -474,15 +475,21 @@ fun BehaviorTab(
                     },
                 )
             }
+            val storedSpeed by remember(preferences) { preferences.autoScrollSpeed() }.collectAsState()
+            val resolvedSpeed = resolveNovelAutoScrollSpeed(storedSpeed, settings.autoScrollInterval)
             LnReaderSliderRow(
                 label = stringResource(AYMR.strings.novel_reader_auto_scroll_speed),
                 valueText = { it.roundToInt().toString() },
-                committedValue = intervalToAutoScrollSpeed(settings.autoScrollInterval).toFloat(),
-                range = 1f..100f,
-                steps = 98,
+                committedValue = resolvedSpeed.toFloat(),
+                range = MIN_NOVEL_AUTO_SCROLL_SPEED.toFloat()..MAX_NOVEL_AUTO_SCROLL_SPEED.toFloat(),
+                steps = MAX_NOVEL_AUTO_SCROLL_SPEED - MIN_NOVEL_AUTO_SCROLL_SPEED - 1,
                 enabled = true,
                 onCommit = {
-                    val speed = it.roundToInt().coerceIn(1, 100)
+                    val speed = it.roundToInt().coerceIn(
+                        MIN_NOVEL_AUTO_SCROLL_SPEED,
+                        MAX_NOVEL_AUTO_SCROLL_SPEED,
+                    )
+                    preferences.autoScrollSpeed().set(speed)
                     update(
                         autoScrollSpeedToInterval(speed),
                         { o, v -> o.copy(autoScrollInterval = v) },

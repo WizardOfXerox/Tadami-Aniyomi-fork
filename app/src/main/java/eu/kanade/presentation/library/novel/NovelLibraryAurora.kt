@@ -77,6 +77,7 @@ import eu.kanade.presentation.library.components.AuroraLibraryListBadgeData
 import eu.kanade.presentation.library.components.AuroraLibraryListRow
 import eu.kanade.presentation.library.components.AuroraLibraryListRowDivider
 import eu.kanade.presentation.library.components.EntryCompactGridItem
+import eu.kanade.presentation.library.components.EntrySelectionCheckBadge
 import eu.kanade.presentation.library.components.GlobalSearchItem
 import eu.kanade.presentation.library.components.GlowContourLibraryGridItem
 import eu.kanade.presentation.library.components.LanguageBadge
@@ -193,6 +194,9 @@ fun NovelLibraryAuroraContent(
     val showDownloadBadge by libraryPreferences.downloadBadge().collectAsStateWithLifecycle()
     val showUnreadBadge by libraryPreferences.unreadBadge().collectAsStateWithLifecycle()
     val showLanguageBadge by libraryPreferences.languageBadge().collectAsStateWithLifecycle()
+    val configuredTitleMaxLines by remember(libraryPreferences) { libraryPreferences.titleMaxLines() }
+        .collectAsStateWithLifecycle()
+    val resolvedTitleMaxLines = configuredTitleMaxLines.coerceIn(1, 4)
     val isSearchActive = searchQuery != null
     val showPinnedSection = remember(items) { items.containsAtLeastMatches(requiredCount = 2) { it.pinned } }
     val isSelectionMode = selection.isNotEmpty() && onToggleSelection != null
@@ -373,6 +377,7 @@ fun NovelLibraryAuroraContent(
                             cardStyle = AuroraLibraryCardStyle.Standard,
                             glowDisplayMode = LibraryDisplayMode.List,
                             gridColumns = null,
+                            titleMaxLines = resolvedTitleMaxLines,
                             onTogglePinned = onTogglePinned,
                             enabledAuras = enabledAuras,
                             performanceMode = useLargeGridPerformanceMode,
@@ -532,6 +537,7 @@ fun NovelLibraryAuroraContent(
                             item = item,
                             badgeState = badgeState,
                             selectedIds = selectedIds,
+                            titleMaxLines = resolvedTitleMaxLines,
                             onNovelClicked = onClickNovelItem,
                             onLongClickNovel = onLongClickNovelItem,
                             onClickContinueReading = onContinueReadingClicked,
@@ -557,6 +563,7 @@ fun NovelLibraryAuroraContent(
                             cardStyle = auroraCardStyle,
                             glowDisplayMode = displayMode,
                             gridColumns = safeColumns,
+                            titleMaxLines = resolvedTitleMaxLines,
                             onTogglePinned = onTogglePinned,
                             enabledAuras = enabledAuras,
                             performanceMode = useLargeGridPerformanceMode,
@@ -573,6 +580,7 @@ private fun NovelLibraryCompactGridItem(
     item: NovelLibraryItem,
     badgeState: NovelLibraryBadgeState,
     selectedIds: Set<Long>,
+    titleMaxLines: Int = 2,
     onNovelClicked: (NovelLibraryItem) -> Unit,
     onLongClickNovel: ((NovelLibraryItem) -> Unit)?,
     onClickContinueReading: ((NovelLibraryItem) -> Unit)?,
@@ -594,6 +602,7 @@ private fun NovelLibraryCompactGridItem(
     EntryCompactGridItem(
         coverData = coverData,
         title = item.title,
+        titleMaxLines = titleMaxLines,
         onClick = { onNovelClicked(item) },
         onLongClick = { onLongClickNovel?.invoke(item) },
         isSelected = selectedIds.contains(item.id),
@@ -663,6 +672,7 @@ private fun NovelLibraryAuroraCard(
     cardStyle: AuroraLibraryCardStyle,
     glowDisplayMode: LibraryDisplayMode,
     gridColumns: Int?,
+    titleMaxLines: Int = 2,
     onTogglePinned: ((NovelLibraryItem) -> Unit)? = null,
     enabledAuras: Set<String> = emptySet(),
     performanceMode: Boolean = false,
@@ -685,7 +695,14 @@ private fun NovelLibraryAuroraCard(
         totalCount = item.totalChapters,
     )
     // H8: was allocated per item; the anime side resolves it once at grid level.
-    val textSpec = remember(glowDisplayMode) { resolveGlowContourLibraryTextSpec(glowDisplayMode) }
+    val baseTextSpec = remember(glowDisplayMode) { resolveGlowContourLibraryTextSpec(glowDisplayMode) }
+    val textSpec = remember(baseTextSpec, titleMaxLines) {
+        if (baseTextSpec.titleMaxLines > 0) {
+            baseTextSpec.copy(titleMaxLines = titleMaxLines)
+        } else {
+            baseTextSpec
+        }
+    }
     val cornerIndicatorState = resolveGlowContourCornerIndicatorState(
         hasContinueAction = onClickContinueReading != null,
         remainingCount = item.unreadCount,
@@ -774,7 +791,7 @@ private fun NovelLibraryAuroraCard(
                 null
             },
             isSelected = isSelected,
-            titleMaxLines = if (showMetadata) 1 else 2,
+            titleMaxLines = titleMaxLines,
             gridColumns = gridColumns,
             seriesHeaderText = seriesHeaderText,
             customCover = if (item is NovelLibraryItem.Series &&
@@ -968,6 +985,17 @@ private fun NovelLibraryAuroraCoverOnlyCard(
                         )
                     }
                 }
+            }
+
+            if (isSelected) {
+                EntrySelectionCheckBadge(
+                    containerColor = colors.accent,
+                    contentColor = colors.textOnAccent,
+                    borderColor = colors.surface,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp),
+                )
             }
 
             if (topEndBadge != null || menuContent != null) {

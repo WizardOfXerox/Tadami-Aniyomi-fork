@@ -25,6 +25,7 @@ import eu.kanade.presentation.theme.colorscheme.AuroraPrimeColorScheme
 import eu.kanade.presentation.theme.colorscheme.BaseColorScheme
 import eu.kanade.presentation.theme.colorscheme.CloudflareColorScheme
 import eu.kanade.presentation.theme.colorscheme.CottoncandyColorScheme
+import eu.kanade.presentation.theme.colorscheme.CustomColorScheme
 import eu.kanade.presentation.theme.colorscheme.DoomColorScheme
 import eu.kanade.presentation.theme.colorscheme.EventHorizonColorScheme
 import eu.kanade.presentation.theme.colorscheme.GreenAppleColorScheme
@@ -35,6 +36,7 @@ import eu.kanade.presentation.theme.colorscheme.MidnightDuskColorScheme
 import eu.kanade.presentation.theme.colorscheme.MochaColorScheme
 import eu.kanade.presentation.theme.colorscheme.MonetColorScheme
 import eu.kanade.presentation.theme.colorscheme.MonochromeColorScheme
+import eu.kanade.presentation.theme.colorscheme.NebulaTideClassicColorScheme
 import eu.kanade.presentation.theme.colorscheme.NebulaTideColorScheme
 import eu.kanade.presentation.theme.colorscheme.NordColorScheme
 import eu.kanade.presentation.theme.colorscheme.OnyxGoldColorScheme
@@ -64,6 +66,7 @@ fun TachiyomiTheme(
     val coverTitleFontId = uiPreferences.coverTitleFontId().get()
     val eInkProfile = uiPreferences.eInkProfile().collectAsState().value
     val eInkThemeMode = uiPreferences.eInkThemeMode().collectAsState().value
+    val customThemeColor = uiPreferences.customThemeColor().collectAsState().value
     val isDark = resolveEInkThemeIsDark(
         eInkProfile = eInkProfile,
         eInkThemeMode = eInkThemeMode,
@@ -76,6 +79,7 @@ fun TachiyomiTheme(
         isDark = isDark,
         appUiFontId = appUiFontId,
         coverTitleFontId = coverTitleFontId,
+        customThemeColor = customThemeColor,
         content = content,
     )
 }
@@ -92,6 +96,7 @@ fun TachiyomiPreviewTheme(
     isDark = isSystemInDarkTheme(),
     appUiFontId = UiPreferences.DEFAULT_APP_UI_FONT_ID,
     coverTitleFontId = UiPreferences.DEFAULT_COVER_TITLE_FONT_ID,
+    customThemeColor = UiPreferences.DEFAULT_CUSTOM_THEME_COLOR,
     content = content,
 )
 
@@ -103,6 +108,7 @@ private fun BaseTachiyomiTheme(
     isDark: Boolean,
     appUiFontId: String,
     coverTitleFontId: String,
+    customThemeColor: Int,
     content: @Composable () -> Unit,
 ) {
     val isEInkMode = eInkProfile.isEnabled
@@ -111,6 +117,7 @@ private fun BaseTachiyomiTheme(
         isAmoled = isAmoled,
         eInkProfile = eInkProfile,
         isDark = isDark,
+        customThemeColor = customThemeColor,
     )
     val colorScheme = when (appTheme) {
         AppTheme.AURORA_PRIME -> auroraPrimeOverlay(
@@ -160,6 +167,7 @@ private fun getThemeColorScheme(
     isAmoled: Boolean,
     eInkProfile: EInkProfile,
     isDark: Boolean,
+    customThemeColor: Int,
 ): ColorScheme {
     if (eInkProfile == EInkProfile.MONOCHROME) {
         return MonochromeColorScheme.getColorScheme(
@@ -167,10 +175,10 @@ private fun getThemeColorScheme(
             isAmoled = false,
         )
     }
-    val colorScheme = if (appTheme == AppTheme.MONET) {
-        MonetColorScheme(LocalContext.current)
-    } else {
-        colorSchemes.getOrDefault(appTheme, TachiyomiColorScheme)
+    val colorScheme = when (appTheme) {
+        AppTheme.MONET -> MonetColorScheme(LocalContext.current)
+        AppTheme.CUSTOM -> CustomColorScheme(customThemeColor)
+        else -> colorSchemes.getOrDefault(appTheme, TachiyomiColorScheme)
     }
     return colorScheme.getColorScheme(
         isDark,
@@ -235,6 +243,7 @@ internal val colorSchemes: Map<AppTheme, BaseColorScheme> = mapOf(
     AppTheme.ONYX_GOLD to OnyxGoldColorScheme,
     AppTheme.SAKURA_NOIR to SakuraNoirColorScheme,
     AppTheme.NEBULA_TIDE to NebulaTideColorScheme,
+    AppTheme.NEBULA_TIDE_CLASSIC to NebulaTideClassicColorScheme,
     AppTheme.EVENT_HORIZON to EventHorizonColorScheme,
     AppTheme.VOID_RED to VoidRedColorScheme,
     AppTheme.AURORA_PRIME to AuroraPrimeColorScheme,

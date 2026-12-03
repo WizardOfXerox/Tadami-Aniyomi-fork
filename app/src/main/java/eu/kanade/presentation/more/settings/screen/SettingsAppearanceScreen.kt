@@ -38,6 +38,7 @@ import eu.kanade.domain.ui.model.HomeHeroCtaMode
 import eu.kanade.domain.ui.model.HomeHubRecentCardMode
 import eu.kanade.domain.ui.model.NavStyle
 import eu.kanade.domain.ui.model.NavTransitionMode
+import eu.kanade.domain.ui.model.SettingsTopBarBehavior
 import eu.kanade.domain.ui.model.StartScreen
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
@@ -121,8 +122,24 @@ object SettingsAppearanceScreen : SearchableSettings {
         val amoledPref = uiPreferences.themeDarkAmoled()
         val amoled by amoledPref.collectAsState()
 
+        val customThemeColorPref = uiPreferences.customThemeColor()
+        val customThemeColor by customThemeColorPref.collectAsState()
+        var showCustomThemeDialog by rememberSaveable { mutableStateOf(false) }
+
         val eInkProfilePref = uiPreferences.eInkProfile()
         val eInkProfile by eInkProfilePref.collectAsState()
+
+        if (showCustomThemeDialog) {
+            eu.kanade.presentation.more.settings.screen.appearance.CustomThemeColorDialog(
+                initialColorArgb = customThemeColor,
+                onDismissRequest = { showCustomThemeDialog = false },
+                onConfirm = { pickedArgb ->
+                    customThemeColorPref.set(pickedArgb)
+                    appThemePref.set(eu.kanade.domain.ui.model.AppTheme.CUSTOM)
+                    showCustomThemeDialog = false
+                },
+            )
+        }
 
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_category_theme),
@@ -153,6 +170,15 @@ object SettingsAppearanceScreen : SearchableSettings {
                         }
                     },
                 )
+                if (appTheme == eu.kanade.domain.ui.model.AppTheme.CUSTOM) {
+                    add(
+                        Preference.PreferenceItem.TextPreference(
+                            title = stringResource(AYMR.strings.pref_custom_theme_color),
+                            subtitle = eu.kanade.presentation.more.settings.screen.appearance.formatRgbHex(customThemeColor),
+                            onClick = { showCustomThemeDialog = true },
+                        ),
+                    )
+                }
                 add(
                     Preference.PreferenceItem.SwitchPreference(
                         preference = amoledPref,
@@ -309,6 +335,16 @@ object SettingsAppearanceScreen : SearchableSettings {
                             .toImmutableMap(),
                         title = stringResource(AYMR.strings.pref_episode_list_density),
                         subtitle = stringResource(AYMR.strings.pref_episode_list_density_summary),
+                    ),
+                )
+                add(
+                    Preference.PreferenceItem.ListPreference(
+                        preference = uiPreferences.settingsTopBarBehavior(),
+                        entries = SettingsTopBarBehavior.entries
+                            .associateWith { stringResource(it.titleRes) }
+                            .toImmutableMap(),
+                        title = stringResource(AYMR.strings.pref_settings_top_bar),
+                        subtitle = stringResource(AYMR.strings.pref_settings_top_bar_summary),
                     ),
                 )
             }.toPersistentList(),

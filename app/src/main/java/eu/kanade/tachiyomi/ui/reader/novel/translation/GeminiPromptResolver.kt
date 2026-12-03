@@ -21,6 +21,7 @@ internal fun NovelTranslationProvider.supportsAdultPromptMode(): Boolean {
         NovelTranslationProvider.OPENROUTER,
         NovelTranslationProvider.NVIDIA,
         NovelTranslationProvider.OLLAMA_CLOUD,
+        NovelTranslationProvider.GOOGLE,
         -> false
     }
 }

@@ -7,6 +7,7 @@ import eu.kanade.domain.ui.model.EInkThemeMode
 import eu.kanade.domain.ui.model.EpisodeListDensity
 import eu.kanade.domain.ui.model.NavStyle
 import eu.kanade.domain.ui.model.NavTransitionMode
+import eu.kanade.domain.ui.model.SettingsTopBarBehavior
 import eu.kanade.domain.ui.model.StartScreen
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
@@ -31,6 +32,8 @@ class UiPreferences(
     )
 
     fun themeDarkAmoled() = preferenceStore.getBoolean("pref_theme_dark_amoled_key", false)
+
+    fun customThemeColor() = preferenceStore.getInt("pref_custom_theme_color_key", DEFAULT_CUSTOM_THEME_COLOR)
 
     fun meltdownStage() = preferenceStore.getInt("pref_meltdown_stage", 0)
 
@@ -82,6 +85,11 @@ class UiPreferences(
     fun bottomNavAppearance() = preferenceStore.getEnum("bottom_nav_appearance", BottomNavAppearance.Aurora)
 
     fun episodeListDensity() = preferenceStore.getEnum("episode_list_density", EpisodeListDensity.Comfortable)
+
+    fun settingsTopBarBehavior() = preferenceStore.getEnum(
+        "settings_top_bar_behavior",
+        SettingsTopBarBehavior.SCROLLABLE,
+    )
 
     fun navStyle() = preferenceStore.getEnum("bottom_rail_nav_style", NavStyle.MOVE_HISTORY_TO_MORE)
 
@@ -191,6 +199,7 @@ class UiPreferences(
     companion object {
         const val DEFAULT_APP_UI_FONT_ID = ""
         const val DEFAULT_COVER_TITLE_FONT_ID = ""
+        const val DEFAULT_CUSTOM_THEME_COLOR = 0xFF6750A4.toInt()
 
         fun dateFormat(format: String): DateTimeFormatter = when (format) {
             "" -> DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)

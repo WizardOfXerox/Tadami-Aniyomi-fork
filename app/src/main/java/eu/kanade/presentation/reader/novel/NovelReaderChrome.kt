@@ -189,9 +189,16 @@ internal fun NovelReaderAutoScrollPanel(
                 }
                 Slider(
                     value = autoScrollSpeed.toFloat(),
-                    onValueChange = { onSpeedChange(it.roundToInt().coerceIn(1, 100)) },
-                    valueRange = 1f..100f,
-                    steps = 98,
+                    onValueChange = {
+                        onSpeedChange(
+                            it.roundToInt().coerceIn(
+                                MIN_NOVEL_AUTO_SCROLL_SPEED,
+                                MAX_NOVEL_AUTO_SCROLL_SPEED,
+                            ),
+                        )
+                    },
+                    valueRange = MIN_NOVEL_AUTO_SCROLL_SPEED.toFloat()..MAX_NOVEL_AUTO_SCROLL_SPEED.toFloat(),
+                    steps = MAX_NOVEL_AUTO_SCROLL_SPEED - MIN_NOVEL_AUTO_SCROLL_SPEED - 1,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

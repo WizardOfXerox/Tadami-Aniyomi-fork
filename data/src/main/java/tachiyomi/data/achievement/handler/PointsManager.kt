@@ -28,6 +28,23 @@ class PointsManager(private val database: AchievementsDatabase) {
         }
     }
 
+    suspend fun setTotalPoints(totalPoints: Int) {
+        val clamped = totalPoints.coerceAtLeast(0).toLong()
+        database.withProfileMutation {
+            database.transaction { AchievementXp.setTotal(database, clamped, System.currentTimeMillis()) }
+        }
+    }
+
+    fun xpRequiredForLevel(targetLevel: Int): Int {
+        val safeLevel = targetLevel.coerceAtLeast(1)
+        var total = 0L
+        for (level in 2..safeLevel) {
+            total += tachiyomi.domain.achievement.model.UserProfile.getXPForLevel(level).toLong()
+            if (total >= Int.MAX_VALUE.toLong()) return Int.MAX_VALUE
+        }
+        return total.toInt()
+    }
+
     /** Reverses a known contribution; negative inputs never create XP. */
     suspend fun subtractPoints(points: Int) {
         if (points <= 0) return

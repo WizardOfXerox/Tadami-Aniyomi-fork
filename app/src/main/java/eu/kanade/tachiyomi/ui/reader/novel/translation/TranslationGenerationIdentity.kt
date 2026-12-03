@@ -35,6 +35,7 @@ internal fun NovelReaderSettings.translationEndpoint(): String {
         NovelTranslationProvider.MISTRAL -> normalizeMistralBaseUrl(mistralBaseUrl)
         NovelTranslationProvider.NVIDIA -> normalizeNvidiaBaseUrl(nvidiaBaseUrl)
         NovelTranslationProvider.OLLAMA_CLOUD -> normalizeOllamaCloudBaseUrl(ollamaCloudBaseUrl)
+        NovelTranslationProvider.GOOGLE -> "https://translate.googleapis.com"
     }
 }
 

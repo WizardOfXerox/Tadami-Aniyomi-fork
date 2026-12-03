@@ -133,6 +133,7 @@ private fun AppThemesList(
                     (
                         it.isHidden &&
                             !unlockedThemes.contains(it.name) &&
+                            !(it == AppTheme.NEBULA_TIDE_CLASSIC && unlockedThemes.contains(AppTheme.NEBULA_TIDE.name)) &&
                             !isThemePreviewUnlocked(it, unlockedUnlockables)
                         )
             }

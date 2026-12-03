@@ -230,9 +230,13 @@ fun NovelScreenAuroraImpl(
     onGenreLongClick: ((String) -> Unit)? = null,
     onGenresSearch: ((List<String>) -> Unit)? = null,
     onSourceClick: (() -> Unit)? = null,
+    onChapterSearchQueryChanged: (String) -> Unit = {},
 ) {
     val novel = state.novel
     var selectedGenres by remember { mutableStateOf(emptySet<String>()) }
+    var chapterSearchVisible by androidx.compose.runtime.saveable.rememberSaveable(novel.id) {
+        mutableStateOf(state.chapterSearchQuery.isNotBlank())
+    }
     LaunchedEffect(
         novel.id,
         novel.thumbnailUrl,
@@ -325,8 +329,14 @@ fun NovelScreenAuroraImpl(
                 else -> emptySet()
             }
         }
-    var expandedGroupKeys by remember(chapters, selectedScanlator, groupedByVolume) {
-        mutableStateOf(initialExpandedGroupKeys)
+    var expandedGroupKeys by remember(chapters, selectedScanlator, groupedByVolume, state.chapterSearchQuery) {
+        mutableStateOf(
+            if (state.chapterSearchQuery.isNotBlank()) {
+                allGroupKeys
+            } else {
+                initialExpandedGroupKeys
+            },
+        )
     }
     val chapterDisplayData =
         remember(chapters, selectedScanlator, expandedGroupKeys, groupedByChapter, groupedByVolume) {
@@ -874,12 +884,36 @@ fun NovelScreenAuroraImpl(
                                         unreadFilter = novel.unreadFilter,
                                         filterActive = state.filterActive,
                                         isBookToc = state.bookState?.enabled == true,
+                                        isSearchActive = chapterSearchVisible || state.chapterSearchQuery.isNotBlank(),
+                                        onClickSearch = {
+                                            if (chapterSearchVisible) {
+                                                chapterSearchVisible = false
+                                                if (state.chapterSearchQuery.isNotEmpty()) {
+                                                    onChapterSearchQueryChanged("")
+                                                }
+                                            } else {
+                                                chapterSearchVisible = true
+                                            }
+                                        },
                                         onClickSort = onToggleSort ?: onFilterButtonClicked,
                                         onLongClickSort = onFilterButtonClicked,
                                         onClickFilter = onToggleUnreadFilter ?: onFilterButtonClicked,
                                         onLongClickFilter = onFilterButtonClicked,
                                         modifier = Modifier.titleScreenStagger(titleStaggerState, 5),
                                     )
+                                    if (state.bookState?.enabled != true &&
+                                        (chapterSearchVisible || state.chapterSearchQuery.isNotBlank())
+                                    ) {
+                                        eu.kanade.presentation.entries.components.ChapterSearchBar(
+                                            query = state.chapterSearchQuery,
+                                            onQueryChange = onChapterSearchQueryChanged,
+                                            onClose = {
+                                                chapterSearchVisible = false
+                                                onChapterSearchQueryChanged("")
+                                            },
+                                            isAurora = true,
+                                        )
+                                    }
                                 }
 
                                 if (chapterPageEnabled) {
@@ -919,7 +953,13 @@ fun NovelScreenAuroraImpl(
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Text(
-                                                text = stringResource(MR.strings.no_chapters_error),
+                                                text = stringResource(
+                                                    if (state.chapterSearchQuery.isNotBlank()) {
+                                                        AYMR.strings.no_matching_chapters
+                                                    } else {
+                                                        MR.strings.no_chapters_error
+                                                    },
+                                                ),
                                                 color = colors.textPrimary.copy(alpha = 0.7f),
                                                 fontSize = 14.sp,
                                             )
@@ -1813,6 +1853,17 @@ fun NovelScreenAuroraImpl(
                             unreadFilter = novel.unreadFilter,
                             filterActive = state.filterActive,
                             isBookToc = state.bookState?.enabled == true,
+                            isSearchActive = chapterSearchVisible || state.chapterSearchQuery.isNotBlank(),
+                            onClickSearch = {
+                                if (chapterSearchVisible) {
+                                    chapterSearchVisible = false
+                                    if (state.chapterSearchQuery.isNotEmpty()) {
+                                        onChapterSearchQueryChanged("")
+                                    }
+                                } else {
+                                    chapterSearchVisible = true
+                                }
+                            },
                             onClickSort = onToggleSort ?: onFilterButtonClicked,
                             onLongClickSort = onFilterButtonClicked,
                             onClickFilter = onToggleUnreadFilter ?: onFilterButtonClicked,
@@ -1821,6 +1872,20 @@ fun NovelScreenAuroraImpl(
                                 .auroraCenteredMaxWidth(contentMaxWidthDp)
                                 .titleScreenStagger(titleStaggerState, 5),
                         )
+                        if (state.bookState?.enabled != true &&
+                            (chapterSearchVisible || state.chapterSearchQuery.isNotBlank())
+                        ) {
+                            eu.kanade.presentation.entries.components.ChapterSearchBar(
+                                query = state.chapterSearchQuery,
+                                onQueryChange = onChapterSearchQueryChanged,
+                                onClose = {
+                                    chapterSearchVisible = false
+                                    onChapterSearchQueryChanged("")
+                                },
+                                isAurora = true,
+                                modifier = Modifier.auroraCenteredMaxWidth(contentMaxWidthDp),
+                            )
+                        }
                     }
 
                     if (chapterPageEnabled) {
@@ -1860,7 +1925,13 @@ fun NovelScreenAuroraImpl(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = stringResource(MR.strings.no_chapters_error),
+                                    text = stringResource(
+                                        if (state.chapterSearchQuery.isNotBlank()) {
+                                            AYMR.strings.no_matching_chapters
+                                        } else {
+                                            MR.strings.no_chapters_error
+                                        },
+                                    ),
                                     color = colors.textPrimary.copy(alpha = 0.7f),
                                     fontSize = 14.sp,
                                 )

@@ -373,6 +373,7 @@ internal fun NovelReaderContentHost(
     var requestedShowWebView by remember(
         state.chapter.id,
         state.readerSettings.preferWebViewRenderer,
+        state.readerSettings.pageReader,
         state.contentBlocks.size,
         isBookMode,
     ) {
@@ -460,7 +461,10 @@ internal fun NovelReaderContentHost(
     }
     var autoScrollSpeed by remember(documentOwnerKey, state.readerSettings.autoScrollInterval, autoScrollHandoff) {
         mutableIntStateOf(
-            autoScrollHandoff?.speed ?: intervalToAutoScrollSpeed(state.readerSettings.autoScrollInterval),
+            autoScrollHandoff?.speed ?: resolveNovelAutoScrollSpeed(
+                storedSpeed = readerPreferences.autoScrollSpeed().get(),
+                intervalSeconds = state.readerSettings.autoScrollInterval,
+            ),
         )
     }
     var autoScrollExpanded by remember(documentOwnerKey) { mutableStateOf(false) }
@@ -491,6 +495,11 @@ internal fun NovelReaderContentHost(
     ).not()
     mountedReaderRenderer[0] = showWebView
     mountedRendererSwitchToken[0] = state.seamlessSwitchToken
+    val isWebViewPagedMode = isWebViewPagedModeActive(
+        showWebView = showWebView,
+        pageReaderEnabled = state.readerSettings.pageReader,
+        isBookMode = isBookMode,
+    )
 
     // Paint saved highlights into whichever WebView is mounted: re-applied when the WebView
     // becomes ready, when the highlight list changes, and after each document load from
@@ -595,6 +604,8 @@ internal fun NovelReaderContentHost(
     var webProgressPercent by remember {
         mutableIntStateOf(initialWebRestoreProgressPercent)
     }
+    var webPagedTotalPages by remember { mutableIntStateOf(1) }
+    var webPagedCurrentPage by remember { mutableIntStateOf(0) }
     var webAutoScrollNearEnd by remember { mutableStateOf(false) }
     val shouldRestoreWebScrollRef = remember { booleanArrayOf(true) }
 
@@ -606,6 +617,8 @@ internal fun NovelReaderContentHost(
     val appliedWebCssFingerprintRef = remember { arrayOfNulls<String>(1) }
     LaunchedEffect(state.chapter.id) {
         webProgressPercent = initialWebRestoreProgressPercent
+        webPagedTotalPages = 1
+        webPagedCurrentPage = 0
         webAutoScrollNearEnd = false
         webViewPageReadyForAutoScroll = false
         lastWebScrollFraction[0] = -1f
@@ -1042,7 +1055,7 @@ internal fun NovelReaderContentHost(
         )
     }
     val shouldPaginatePageReader = shouldPaginateForPageReader(
-        pageReaderEnabled = state.readerSettings.pageReader,
+        pageReaderEnabled = state.readerSettings.pageReader && !showWebView,
         contentBlocksCount = state.contentBlocks.size,
     )
     val pageReaderLayoutTextAlign = remember(
@@ -2997,7 +3010,29 @@ internal fun NovelReaderContentHost(
         }
         if (showWebView) {
             val webView = webViewInstance
-            if (webView != null && webView.canScrollVertically(-1)) {
+            if (isWebViewPagedMode) {
+                if (webPagedCurrentPage > 0) {
+                    val targetPage = (webPagedCurrentPage - 1).coerceAtLeast(0)
+                    webPagedCurrentPage = targetPage
+                    val newPercent = resolveWebViewPagedProgressPercent(targetPage, webPagedTotalPages)
+                    webProgressPercent = newPercent
+                    webAutoScrollNearEnd = newPercent >= 100
+                    webView?.scrollToWebViewPagedColumn(
+                        pageIndex = targetPage,
+                        totalPages = webPagedTotalPages,
+                        smooth = activePageTransitionStyle != NovelPageTransitionStyle.INSTANT &&
+                            pageAnimationDurationMillis != 0,
+                    ) { metrics ->
+                        if (metrics != null) {
+                            webPagedTotalPages = metrics.totalPages
+                            webPagedCurrentPage = metrics.currentPage
+                        }
+                    }
+                    reportReadingProgress(newPercent, 100, encodeWebScrollProgressPercent(newPercent))
+                } else if (state.readerSettings.swipeToPrevChapter && state.previousChapterId != null) {
+                    openPreviousChapterFromReader()
+                }
+            } else if (webView != null && webView.canScrollVertically(-1)) {
                 webView.scrollBy(0, -volumeScrollStepPx.roundToInt())
             } else if (state.readerSettings.swipeToPrevChapter && state.previousChapterId != null) {
                 openPreviousChapterFromReader()
@@ -3056,7 +3091,29 @@ internal fun NovelReaderContentHost(
         }
         if (showWebView) {
             val webView = webViewInstance
-            if (webView != null && webView.canScrollVertically(1)) {
+            if (isWebViewPagedMode) {
+                if (webPagedCurrentPage < webPagedTotalPages - 1) {
+                    val targetPage = (webPagedCurrentPage + 1).coerceAtMost((webPagedTotalPages - 1).coerceAtLeast(0))
+                    webPagedCurrentPage = targetPage
+                    val newPercent = resolveWebViewPagedProgressPercent(targetPage, webPagedTotalPages)
+                    webProgressPercent = newPercent
+                    webAutoScrollNearEnd = newPercent >= 100
+                    webView?.scrollToWebViewPagedColumn(
+                        pageIndex = targetPage,
+                        totalPages = webPagedTotalPages,
+                        smooth = activePageTransitionStyle != NovelPageTransitionStyle.INSTANT &&
+                            pageAnimationDurationMillis != 0,
+                    ) { metrics ->
+                        if (metrics != null) {
+                            webPagedTotalPages = metrics.totalPages
+                            webPagedCurrentPage = metrics.currentPage
+                        }
+                    }
+                    reportReadingProgress(newPercent, 100, encodeWebScrollProgressPercent(newPercent))
+                } else if (state.readerSettings.swipeToNextChapter && state.nextChapterId != null) {
+                    openNextChapterFromReader()
+                }
+            } else if (webView != null && webView.canScrollVertically(1)) {
                 webView.scrollBy(0, volumeScrollStepPx.roundToInt())
             } else if (state.readerSettings.swipeToNextChapter && state.nextChapterId != null) {
                 openNextChapterFromReader()
@@ -4047,7 +4104,11 @@ internal fun NovelReaderContentHost(
                     DisposableEffect(state.chapter.id) {
                         onDispose {
                             val webView = webViewInstance
-                            val resolvedProgress = webView?.resolveCurrentWebViewProgressPercent()
+                            val resolvedProgress = if (isWebViewPagedMode) {
+                                webProgressPercent
+                            } else {
+                                webView?.resolveCurrentWebViewProgressPercent()
+                            }
                             val finalProgress = resolveFinalWebViewProgressPercent(
                                 resolvedPercent = resolvedProgress,
                                 cachedPercent = webProgressPercent,
@@ -4137,6 +4198,7 @@ internal fun NovelReaderContentHost(
                         forceBoldText = state.readerSettings.forceBoldText,
                         forceItalicText = state.readerSettings.forceItalicText,
                         bionicReadingEnabled = state.readerSettings.bionicReading,
+                        pagedMode = isWebViewPagedMode,
                     )
                     val webClientConfig = WebReaderClientConfig(
                         chapterId = state.chapter.id,
@@ -4166,6 +4228,7 @@ internal fun NovelReaderContentHost(
                         forceBoldText = state.readerSettings.forceBoldText,
                         forceItalicText = state.readerSettings.forceItalicText,
                         bionicReading = state.readerSettings.bionicReading,
+                        pagedMode = isWebViewPagedMode,
                         styleFingerprint = styleFingerprint,
                         restoreProgressPercent = initialWebRestoreProgressPercent,
                         chapterHighlights = chapterHighlightList,
@@ -4184,6 +4247,7 @@ internal fun NovelReaderContentHost(
                     val latestSwipeToPrevChapter by rememberUpdatedState(state.readerSettings.swipeToPrevChapter)
                     val latestHasPreviousChapter by rememberUpdatedState(state.previousChapterId != null)
                     val latestHasNextChapter by rememberUpdatedState(state.nextChapterId != null)
+                    val latestIsWebViewPagedMode by rememberUpdatedState(isWebViewPagedMode)
                     val latestMinWebSwipeDistancePx by rememberUpdatedState(minVerticalChapterSwipeDistancePx)
                     val latestWebSwipeHorizontalTolerancePx by rememberUpdatedState(
                         verticalChapterSwipeHorizontalTolerancePx,
@@ -4212,7 +4276,7 @@ internal fun NovelReaderContentHost(
                             Int,
                         ) -> Unit,
                         > { webView, scrollY ->
-                        if (!shouldTrackWebViewProgress(shouldRestoreWebScrollRef[0])) {
+                        if (latestIsWebViewPagedMode || !shouldTrackWebViewProgress(shouldRestoreWebScrollRef[0])) {
                             return@rememberUpdatedState
                         }
                         val totalScrollable = resolveWebViewTotalScrollablePx(
@@ -4275,6 +4339,7 @@ internal fun NovelReaderContentHost(
                                     textShadowCss = currentTextShadowCss,
                                     forceBoldText = state.readerSettings.forceBoldText,
                                     forceItalicText = state.readerSettings.forceItalicText,
+                                    pagedMode = isWebViewPagedMode,
                                 ),
                                 hideUntilReveal = shouldHideWebViewUntilReveal,
                             )
@@ -4355,6 +4420,7 @@ internal fun NovelReaderContentHost(
                                         forceBoldText = config.forceBoldText,
                                         forceItalicText = config.forceItalicText,
                                         bionicReadingEnabled = config.bionicReading,
+                                        pagedMode = config.pagedMode,
                                     )
                                     appliedWebCssFingerprintRef[0] = config.styleFingerprint
 
@@ -4386,7 +4452,43 @@ internal fun NovelReaderContentHost(
                                         else -> null
                                     }
 
-                                    if (targetRestorePercent != null) {
+                                    if (config.pagedMode) {
+                                        shouldRestoreWebScrollRef[0] = false
+                                        val desiredPercent = targetRestorePercent ?: webProgressPercent
+                                        view?.post {
+                                            view.post {
+                                                view.queryWebViewPagedMetrics { metrics ->
+                                                    val totalPages = metrics?.totalPages ?: 1
+                                                    val targetPage = resolveWebViewPagedPageFromPercent(
+                                                        progressPercent = desiredPercent,
+                                                        totalPages = totalPages,
+                                                    )
+                                                    webPagedTotalPages = totalPages
+                                                    webPagedCurrentPage = targetPage
+                                                    view.scrollToWebViewPagedColumn(
+                                                        pageIndex = targetPage,
+                                                        totalPages = totalPages,
+                                                        smooth = false,
+                                                    ) {
+                                                        val settledPercent = resolveWebViewPagedProgressPercent(
+                                                            currentPage = targetPage,
+                                                            totalPages = totalPages,
+                                                        )
+                                                        webProgressPercent = settledPercent
+                                                        webAutoScrollNearEnd = settledPercent >= 100
+                                                        latestReportWebReadingProgress(
+                                                            settledPercent,
+                                                            100,
+                                                            encodeWebScrollProgressPercent(settledPercent),
+                                                        )
+                                                        view.revealReaderDocumentAndWebView(
+                                                            config.shouldHideWebViewUntilReveal,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else if (targetRestorePercent != null) {
                                         view?.restoreWebViewScroll(
                                             progressPercent = targetRestorePercent,
                                             onComplete = { restored ->
@@ -4546,6 +4648,22 @@ internal fun NovelReaderContentHost(
                                             horizontalSwipeHandled = false
                                         }
                                         MotionEvent.ACTION_UP -> {
+                                            if (!latestShowReaderUi && !horizontalSwipeHandled && latestIsWebViewPagedMode) {
+                                                val deltaX = event.x - touchStartX
+                                                val deltaY = event.y - touchStartY
+                                                if (
+                                                    latestSwipeGesturesEnabled &&
+                                                    kotlin.math.abs(deltaX) > 90f &&
+                                                    kotlin.math.abs(deltaX) > kotlin.math.abs(deltaY) * 1.15f
+                                                ) {
+                                                    horizontalSwipeHandled = true
+                                                    if (deltaX < 0f) {
+                                                        coroutineScope.launch { latestMoveForward() }
+                                                    } else {
+                                                        coroutineScope.launch { latestMoveBackward() }
+                                                    }
+                                                }
+                                            }
                                             if (!latestShowReaderUi && !horizontalSwipeHandled) {
                                                 when (
                                                     resolveHorizontalChapterSwipeAction(
@@ -4638,19 +4756,41 @@ internal fun NovelReaderContentHost(
                                     // before reading contentHeight and applying the fractional scroll offset.
                                     webView.post {
                                         webView.post {
-                                            val targetTotal = resolveWebViewTotalScrollablePx(
-                                                contentHeightPx = webView.resolveWebViewContentHeightPx(),
-                                                viewHeightPx = webView.height,
-                                            )
-                                            if (targetTotal > 0) {
-                                                val targetY = (preservedFraction * targetTotal.toFloat())
-                                                    .roundToInt()
-                                                    .coerceIn(0, targetTotal)
-                                                webView.scrollTo(0, targetY)
-                                                val updatedPercent = webView.resolveCurrentWebViewProgressPercent(
-                                                    scrollYOverride = targetY,
+                                            if (latestIsWebViewPagedMode) {
+                                                webView.queryWebViewPagedMetrics { metrics ->
+                                                    val totalPages = metrics?.totalPages ?: 1
+                                                    val targetPage = resolveWebViewPagedPageFromPercent(
+                                                        progressPercent = webProgressPercent,
+                                                        totalPages = totalPages,
+                                                    )
+                                                    webPagedTotalPages = totalPages
+                                                    webPagedCurrentPage = targetPage
+                                                    webView.scrollToWebViewPagedColumn(
+                                                        pageIndex = targetPage,
+                                                        totalPages = totalPages,
+                                                        smooth = false,
+                                                    ) {
+                                                        webProgressPercent = resolveWebViewPagedProgressPercent(
+                                                            currentPage = targetPage,
+                                                            totalPages = totalPages,
+                                                        )
+                                                    }
+                                                }
+                                            } else {
+                                                val targetTotal = resolveWebViewTotalScrollablePx(
+                                                    contentHeightPx = webView.resolveWebViewContentHeightPx(),
+                                                    viewHeightPx = webView.height,
                                                 )
-                                                webProgressPercent = updatedPercent
+                                                if (targetTotal > 0) {
+                                                    val targetY = (preservedFraction * targetTotal.toFloat())
+                                                        .roundToInt()
+                                                        .coerceIn(0, targetTotal)
+                                                    webView.scrollTo(0, targetY)
+                                                    val updatedPercent = webView.resolveCurrentWebViewProgressPercent(
+                                                        scrollYOverride = targetY,
+                                                    )
+                                                    webProgressPercent = updatedPercent
+                                                }
                                             }
                                             anchoredWebViewWidthPx[0] = newWidth
                                         }
@@ -4709,6 +4849,7 @@ internal fun NovelReaderContentHost(
                                     textShadowCss = currentTextShadowCss,
                                     forceBoldText = state.readerSettings.forceBoldText,
                                     forceItalicText = state.readerSettings.forceItalicText,
+                                    pagedMode = isWebViewPagedMode,
                                 )
                                 val initialWebViewHtml = buildInitialWebReaderHtml(
                                     rawHtml = state.html,
@@ -4759,6 +4900,7 @@ internal fun NovelReaderContentHost(
                                         textShadowCss = currentTextShadowCss,
                                         forceBoldText = state.readerSettings.forceBoldText,
                                         forceItalicText = state.readerSettings.forceItalicText,
+                                        pagedMode = isWebViewPagedMode,
                                     )
                                     val rebuiltHtml = buildInitialWebReaderHtml(
                                         rawHtml = state.html,
@@ -4793,9 +4935,39 @@ internal fun NovelReaderContentHost(
                                         forceBoldText = state.readerSettings.forceBoldText,
                                         forceItalicText = state.readerSettings.forceItalicText,
                                         bionicReadingEnabled = state.readerSettings.bionicReading,
-                                        preserveScrollFraction = webViewPageReadyForAutoScroll &&
+                                        preserveScrollFraction = !isWebViewPagedMode &&
+                                            webViewPageReadyForAutoScroll &&
                                             !shouldRestoreWebScrollRef[0],
+                                        pagedMode = isWebViewPagedMode,
                                     )
+                                    if (isWebViewPagedMode) {
+                                        val desiredPercent = webProgressPercent
+                                        webView.post {
+                                            webView.post {
+                                                webView.queryWebViewPagedMetrics { metrics ->
+                                                    val totalPages = metrics?.totalPages ?: 1
+                                                    val targetPage = resolveWebViewPagedPageFromPercent(
+                                                        progressPercent = desiredPercent,
+                                                        totalPages = totalPages,
+                                                    )
+                                                    webPagedTotalPages = totalPages
+                                                    webPagedCurrentPage = targetPage
+                                                    webView.scrollToWebViewPagedColumn(
+                                                        pageIndex = targetPage,
+                                                        totalPages = totalPages,
+                                                        smooth = false,
+                                                    ) {
+                                                        webProgressPercent = resolveWebViewPagedProgressPercent(
+                                                            currentPage = targetPage,
+                                                            totalPages = totalPages,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        webView.scrollTo(0, webView.scrollY)
+                                    }
                                     appliedWebCssFingerprintRef[0] = styleFingerprint
                                 }
                             }
@@ -4823,7 +4995,7 @@ internal fun NovelReaderContentHost(
             )
 
             val seekbarItemsCount = if (showWebView) {
-                101
+                if (isWebViewPagedMode) webPagedTotalPages else 101
             } else if (usePageReader) {
                 pageReaderItemsCount
             } else {
@@ -4862,30 +5034,28 @@ internal fun NovelReaderContentHost(
                 onSeekBookModeProgress = onSeekBookModeProgress,
                 onSeekWebProgress = { clampedValue, isFinal ->
                     val targetPercent = (clampedValue * 100f).roundToInt().coerceIn(0, 100)
-                    webProgressPercent = targetPercent
                     val webView = webViewInstance
-                    if (webView != null) {
-                        val totalScrollable = resolveWebViewTotalScrollablePx(
-                            contentHeightPx = webView.resolveWebViewContentHeightPx(),
-                            viewHeightPx = webView.height,
+                    if (isWebViewPagedMode) {
+                        val totalPages = webPagedTotalPages.coerceAtLeast(1)
+                        val targetPage = resolveWebViewPagedPageFromPercent(
+                            progressPercent = targetPercent,
+                            totalPages = totalPages,
                         )
-                        val targetY = if (totalScrollable > 0) {
-                            ((targetPercent.toFloat() / 100f) * totalScrollable.toFloat())
-                                .roundToInt()
-                                .coerceIn(0, totalScrollable)
-                        } else {
-                            0
-                        }
-                        webView.scrollTo(0, targetY)
-                        if (isFinal) {
-                            webView.post {
-                                val finalTotalScrollable = resolveWebViewTotalScrollablePx(
-                                    contentHeightPx = webView.resolveWebViewContentHeightPx(),
-                                    viewHeightPx = webView.height,
-                                )
-                                val finalPercent = resolveWebViewScrollProgressPercent(
-                                    scrollY = webView.scrollY,
-                                    totalScrollable = finalTotalScrollable,
+                        webPagedCurrentPage = targetPage
+                        val snappedPercent = resolveWebViewPagedProgressPercent(targetPage, totalPages)
+                        webProgressPercent = snappedPercent
+                        webAutoScrollNearEnd = snappedPercent >= 100
+                        webView?.scrollToWebViewPagedColumn(
+                            pageIndex = targetPage,
+                            totalPages = totalPages,
+                            smooth = false,
+                        ) { metrics ->
+                            if (isFinal && metrics != null) {
+                                webPagedTotalPages = metrics.totalPages
+                                webPagedCurrentPage = metrics.currentPage
+                                val finalPercent = resolveWebViewPagedProgressPercent(
+                                    currentPage = metrics.currentPage,
+                                    totalPages = metrics.totalPages,
                                 )
                                 webProgressPercent = finalPercent
                                 reportReadingProgress(
@@ -4895,12 +5065,51 @@ internal fun NovelReaderContentHost(
                                 )
                             }
                         }
+                        reportReadingProgress(
+                            snappedPercent,
+                            100,
+                            encodeWebScrollProgressPercent(snappedPercent),
+                        )
+                    } else {
+                        webProgressPercent = targetPercent
+                        if (webView != null) {
+                            val totalScrollable = resolveWebViewTotalScrollablePx(
+                                contentHeightPx = webView.resolveWebViewContentHeightPx(),
+                                viewHeightPx = webView.height,
+                            )
+                            val targetY = if (totalScrollable > 0) {
+                                ((targetPercent.toFloat() / 100f) * totalScrollable.toFloat())
+                                    .roundToInt()
+                                    .coerceIn(0, totalScrollable)
+                            } else {
+                                0
+                            }
+                            webView.scrollTo(0, targetY)
+                            if (isFinal) {
+                                webView.post {
+                                    val finalTotalScrollable = resolveWebViewTotalScrollablePx(
+                                        contentHeightPx = webView.resolveWebViewContentHeightPx(),
+                                        viewHeightPx = webView.height,
+                                    )
+                                    val finalPercent = resolveWebViewScrollProgressPercent(
+                                        scrollY = webView.scrollY,
+                                        totalScrollable = finalTotalScrollable,
+                                    )
+                                    webProgressPercent = finalPercent
+                                    reportReadingProgress(
+                                        finalPercent,
+                                        100,
+                                        encodeWebScrollProgressPercent(finalPercent),
+                                    )
+                                }
+                            }
+                        }
+                        reportReadingProgress(
+                            targetPercent,
+                            100,
+                            encodeWebScrollProgressPercent(targetPercent),
+                        )
                     }
-                    reportReadingProgress(
-                        targetPercent,
-                        100,
-                        encodeWebScrollProgressPercent(targetPercent),
-                    )
                 },
                 onSeekPage = { target ->
                     pageTurnCurrentPage = target
@@ -4985,6 +5194,7 @@ internal fun NovelReaderContentHost(
                 onAdaptiveDelayChange = { persistAutoScrollAdaptiveDelayPreference(it) },
                 onSpeedChange = { newSpeed ->
                     autoScrollSpeed = newSpeed
+                    readerPreferences.autoScrollSpeed().set(newSpeed)
                     persistAutoScrollIntervalPreference(
                         interval = autoScrollSpeedToInterval(newSpeed),
                     )
@@ -5848,6 +6058,7 @@ private data class WebReaderClientConfig(
     val forceBoldText: Boolean,
     val forceItalicText: Boolean,
     val bionicReading: Boolean,
+    val pagedMode: Boolean,
     val styleFingerprint: String,
     val restoreProgressPercent: Int,
     val chapterHighlights: List<NovelHighlight>,

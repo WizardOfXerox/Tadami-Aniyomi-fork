@@ -170,6 +170,7 @@ fun MangaScreen(
     onToggleUnreadFilter: (() -> Unit)? = null,
     onRetrySuggestions: () -> Unit = {},
     onOpenSuggestions: () -> Unit = {},
+    onChapterSearchQueryChanged: (String) -> Unit = {},
 ) {
     val navigator = LocalNavigator.currentOrThrow
     val onSettingsClicked: (() -> Unit)? = {
@@ -245,6 +246,7 @@ fun MangaScreen(
             onToggleAutoJumpToNext = onToggleAutoJumpToNext,
             onRetrySuggestions = onRetrySuggestions,
             onOpenSuggestions = onOpenSuggestions,
+            onChapterSearchQueryChanged = onChapterSearchQueryChanged,
         )
         return
     }
@@ -299,6 +301,7 @@ fun MangaScreen(
             isAutoJumpToNextEnabled = autoJumpToNextEnabled,
             autoJumpToNextLabel = autoJumpToNextLabel,
             onToggleAutoJumpToNext = onToggleAutoJumpToNext,
+            onChapterSearchQueryChanged = onChapterSearchQueryChanged,
         )
     } else {
         MangaScreenLargeImpl(
@@ -346,6 +349,7 @@ fun MangaScreen(
             onSuggestionClick = onSuggestionClick,
             onRetrySuggestions = onRetrySuggestions,
             onOpenSuggestions = onOpenSuggestions,
+            onChapterSearchQueryChanged = onChapterSearchQueryChanged,
         )
     }
 }
@@ -407,7 +411,11 @@ private fun MangaScreenSmallImpl(
     onAllChapterSelected: (Boolean) -> Unit,
     onInvertSelection: () -> Unit,
     onSaveScrollPosition: (Int, Int) -> Unit = { _, _ -> },
+    onChapterSearchQueryChanged: (String) -> Unit = {},
 ) {
+    var chapterSearchVisible by androidx.compose.runtime.saveable.rememberSaveable(state.manga.id) {
+        mutableStateOf(state.chapterSearchQuery.isNotBlank())
+    }
     val chapterListState = rememberLazyListState()
 
     // Save scroll position when it changes
@@ -628,13 +636,37 @@ private fun MangaScreenSmallImpl(
                         val missingChaptersCount = remember(chapters) {
                             chapters.map { it.chapter.chapterNumber }.missingChaptersCount()
                         }
-                        ItemHeader(
-                            enabled = !isAnySelected,
-                            itemCount = chapters.size,
-                            missingItemsCount = missingChaptersCount,
-                            onClick = onFilterClicked,
-                            isManga = true,
-                        )
+                        Column {
+                            ItemHeader(
+                                enabled = !isAnySelected,
+                                itemCount = chapters.size,
+                                missingItemsCount = missingChaptersCount,
+                                onClick = onFilterClicked,
+                                isManga = true,
+                                isSearchActive = chapterSearchVisible || state.chapterSearchQuery.isNotBlank(),
+                                onClickSearch = {
+                                    if (chapterSearchVisible) {
+                                        chapterSearchVisible = false
+                                        if (state.chapterSearchQuery.isNotEmpty()) {
+                                            onChapterSearchQueryChanged("")
+                                        }
+                                    } else {
+                                        chapterSearchVisible = true
+                                    }
+                                },
+                            )
+                            if (chapterSearchVisible || state.chapterSearchQuery.isNotBlank()) {
+                                eu.kanade.presentation.entries.components.ChapterSearchBar(
+                                    query = state.chapterSearchQuery,
+                                    onQueryChange = onChapterSearchQueryChanged,
+                                    onClose = {
+                                        chapterSearchVisible = false
+                                        onChapterSearchQueryChanged("")
+                                    },
+                                    isAurora = false,
+                                )
+                            }
+                        }
                     }
 
                     if (showScanlatorSelector) {
@@ -648,6 +680,23 @@ private fun MangaScreenSmallImpl(
                                 onScanlatorSelected = onScanlatorSelected,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             )
+                        }
+                    }
+
+                    if (chapters.isEmpty() && state.chapterSearchQuery.isNotBlank()) {
+                        item(key = "chapter-search-empty") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(32.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(AYMR.strings.no_matching_chapters),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
 
@@ -736,7 +785,11 @@ fun MangaScreenLargeImpl(
     onSuggestionClick: (eu.kanade.tachiyomi.data.suggestions.SuggestionItem) -> Unit,
     onRetrySuggestions: () -> Unit,
     onOpenSuggestions: () -> Unit,
+    onChapterSearchQueryChanged: (String) -> Unit = {},
 ) {
+    var chapterSearchVisible by androidx.compose.runtime.saveable.rememberSaveable(state.manga.id) {
+        mutableStateOf(state.chapterSearchQuery.isNotBlank())
+    }
     val layoutDirection = LocalLayoutDirection.current
     val uiPreferences = remember { Injekt.get<eu.kanade.domain.ui.UiPreferences>() }
     val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
@@ -968,13 +1021,37 @@ fun MangaScreenLargeImpl(
                                 val missingChaptersCount = remember(chapters) {
                                     chapters.map { it.chapter.chapterNumber }.missingChaptersCount()
                                 }
-                                ItemHeader(
-                                    enabled = !isAnySelected,
-                                    itemCount = chapters.size,
-                                    missingItemsCount = missingChaptersCount,
-                                    onClick = onFilterButtonClicked,
-                                    isManga = true,
-                                )
+                                Column {
+                                    ItemHeader(
+                                        enabled = !isAnySelected,
+                                        itemCount = chapters.size,
+                                        missingItemsCount = missingChaptersCount,
+                                        onClick = onFilterButtonClicked,
+                                        isManga = true,
+                                        isSearchActive = chapterSearchVisible || state.chapterSearchQuery.isNotBlank(),
+                                        onClickSearch = {
+                                            if (chapterSearchVisible) {
+                                                chapterSearchVisible = false
+                                                if (state.chapterSearchQuery.isNotEmpty()) {
+                                                    onChapterSearchQueryChanged("")
+                                                }
+                                            } else {
+                                                chapterSearchVisible = true
+                                            }
+                                        },
+                                    )
+                                    if (chapterSearchVisible || state.chapterSearchQuery.isNotBlank()) {
+                                        eu.kanade.presentation.entries.components.ChapterSearchBar(
+                                            query = state.chapterSearchQuery,
+                                            onQueryChange = onChapterSearchQueryChanged,
+                                            onClose = {
+                                                chapterSearchVisible = false
+                                                onChapterSearchQueryChanged("")
+                                            },
+                                            isAurora = false,
+                                        )
+                                    }
+                                }
                             }
 
                             if (showScanlatorSelector) {
@@ -988,6 +1065,23 @@ fun MangaScreenLargeImpl(
                                         onScanlatorSelected = onScanlatorSelected,
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                     )
+                                }
+                            }
+
+                            if (chapters.isEmpty() && state.chapterSearchQuery.isNotBlank()) {
+                                item(key = "chapter-search-empty") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(32.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = stringResource(AYMR.strings.no_matching_chapters),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
 

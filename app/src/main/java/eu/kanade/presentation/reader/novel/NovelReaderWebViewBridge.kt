@@ -513,6 +513,7 @@ internal fun WebView.applyReaderCss(
     forceItalicText: Boolean,
     bionicReadingEnabled: Boolean,
     preserveScrollFraction: Boolean = false,
+    pagedMode: Boolean = false,
 ) {
     val css = buildWebReaderCssText(
         fontFaceCss = fontFaceCss,
@@ -535,6 +536,7 @@ internal fun WebView.applyReaderCss(
         textShadowCss = textShadowCss,
         forceBoldText = forceBoldText,
         forceItalicText = forceItalicText,
+        pagedMode = pagedMode,
     )
     val escapedFontFamily = fontFamilyName
         ?.replace("\\", "\\\\")
@@ -746,6 +748,7 @@ internal fun buildWebReaderCssText(
     textShadowCss: String?,
     forceBoldText: Boolean,
     forceItalicText: Boolean,
+    pagedMode: Boolean = false,
 ): String {
     val escapedFontFamily = fontFamilyName
         ?.replace("\\", "\\\\")
@@ -906,6 +909,44 @@ internal fun buildWebReaderCssText(
                 backgroundImageUrl = backgroundImageUrl,
             ),
         )
+        if (pagedMode) {
+            append(
+                """
+                html {
+                  margin: 0 !important;
+                  padding: 0 !important;
+                  width: 100vw !important;
+                  height: 100vh !important;
+                  overflow-y: hidden !important;
+                  overflow-x: hidden !important;
+                  scrollbar-width: none !important;
+                }
+                html::-webkit-scrollbar {
+                  display: none !important;
+                }
+                body {
+                  box-sizing: border-box !important;
+                  height: 100vh !important;
+                  min-height: 100vh !important;
+                  width: 100vw !important;
+                  padding: var(--an-reader-padding-top) var(--an-reader-padding-right) var(--an-reader-padding-bottom) var(--an-reader-padding-left) !important;
+                  column-width: calc(100vw - ${paddingHorizontal * 2}px) !important;
+                  -webkit-column-width: calc(100vw - ${paddingHorizontal * 2}px) !important;
+                  column-gap: ${paddingHorizontal * 2}px !important;
+                  -webkit-column-gap: ${paddingHorizontal * 2}px !important;
+                  column-fill: auto !important;
+                  overflow-y: hidden !important;
+                }
+                body img, body svg, body video, body canvas, body pre, body blockquote {
+                  max-width: calc(100vw - ${paddingHorizontal * 2}px) !important;
+                  max-height: calc(100vh - ${paddingTop + paddingBottom + 16}px) !important;
+                  break-inside: avoid !important;
+                  page-break-inside: avoid !important;
+                }
+                """.trimIndent(),
+            )
+            append('\n')
+        }
         append(customCss)
     }
 }
@@ -1359,6 +1400,7 @@ internal fun buildWebReaderCssFingerprint(
     forceBoldText: Boolean,
     forceItalicText: Boolean,
     bionicReadingEnabled: Boolean,
+    pagedMode: Boolean = false,
 ): String {
     return buildString {
         append(chapterId)
@@ -1382,6 +1424,7 @@ internal fun buildWebReaderCssFingerprint(
         append('|').append(forceBoldText)
         append('|').append(forceItalicText)
         append('|').append(bionicReadingEnabled)
+        append('|').append(pagedMode)
     }
 }
 

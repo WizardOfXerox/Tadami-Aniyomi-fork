@@ -13,6 +13,14 @@ import com.arthenica.ffmpegkit.LogCallback
 import com.arthenica.ffmpegkit.LogRedirectionStrategy
 import com.arthenica.ffmpegkit.StatisticsCallback
 import com.hippo.unifile.UniFile
+import eu.kanade.tachiyomi.data.cache.PersistentEpisodeCacheRuntime
+import eu.kanade.tachiyomi.data.cache.computeMissingRanges
+import eu.kanade.tachiyomi.data.cache.computePersistentEpisodeCacheKey
+import eu.kanade.tachiyomi.data.cache.isEpisodeFullyCached
+import eu.kanade.tachiyomi.data.cache.isProgressiveCacheableVideoUrl
+import eu.kanade.tachiyomi.data.cache.totalCachedBytes
+import eu.kanade.tachiyomi.network.NetworkHelper
+import okhttp3.Request
 import eu.kanade.tachiyomi.animesource.UnmeteredSource
 import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
@@ -432,18 +440,25 @@ class AnimeDownloader(
                 download.video = bestVideo
             }
 
+            val isExternal = isExternalDownload(download)
             withIOContext {
                 getOrDownloadVideoFile(download, tmpDir)
             }
 
-            if (!isDownloadSuccessful(download, tmpDir)) {
+            if (!isDownloadSuccessful(download, tmpDir, isExternal)) {
                 download.status = AnimeDownload.State.ERROR
                 return
             }
 
-            val filename = DiskUtil.buildValidFilename("${download.anime.title} - ${download.episode.name}")
+            val filename = externalTempBaseName(download)
             tmpDir.findFile("${filename}_tmp.mkv")?.delete()
-            val episodeDir = tmpDir.renameToOrCopy(episodeDirname)
+            val existingEpisodeDir = animeDir.findFile(episodeDirname)
+            val episodeDir = if (existingEpisodeDir != null) {
+                tmpDir.delete()
+                existingEpisodeDir
+            } else {
+                tmpDir.renameToOrCopy(episodeDirname)
+            }
 
             cache.addEpisode(episodeDirname, animeDir, download.anime)
 
@@ -514,7 +529,7 @@ class AnimeDownloader(
                     download.currentSpeedBytesPerSecond = 0L
 
                     // If videoFile is not existing then download it
-                    if (preferences.useExternalDownloader().get() == download.changeDownloader) {
+                    if (!isExternalDownload(download)) {
                         progressJob = scope.launch {
                             while (download.status == AnimeDownload.State.DOWNLOADING) {
                                 delay(PROGRESS_NOTIFICATION_INTERVAL_MS)
@@ -524,9 +539,7 @@ class AnimeDownloader(
 
                         downloadVideo(download, tmpDir, filename)
                     } else {
-                        val betterFileName = DiskUtil.buildValidFilename(
-                            "${download.anime.title} - ${download.episode.name}",
-                        )
+                        val betterFileName = externalTempBaseName(download)
                         downloadVideoExternal(download.video!!, download.source, tmpDir, betterFileName)
                     }
                 }
@@ -566,7 +579,9 @@ class AnimeDownloader(
             tmpDir.findFile("$filename.tmp")?.delete()
             val videoFile = tmpDir.createFile("$filename.tmp")!!
             try {
-                ffmpegDownload(download, tmpDir, videoFile, filename, tolerant = tolerantMode)
+                if (!tryDownloadFromPersistentCache(download, videoFile)) {
+                    ffmpegDownload(download, tmpDir, videoFile, filename, tolerant = tolerantMode)
+                }
             } catch (e: Exception) {
                 videoFile.delete()
                 throw e
@@ -614,6 +629,95 @@ class AnimeDownloader(
             }
             .flowOn(Dispatchers.IO)
             .first()
+    }
+
+    private fun tryDownloadFromPersistentCache(
+        download: AnimeDownload,
+        videoFile: UniFile,
+    ): Boolean {
+        if (!preferences.persistentEpisodeCacheEnabled().get()) return false
+        val video = download.video ?: return false
+        if (!isProgressiveCacheableVideoUrl(video.videoUrl)) return false
+
+        val store = PersistentEpisodeCacheRuntime.store
+        store.evictExpiredAndExcess(
+            retentionHours = preferences.persistentEpisodeCacheRetentionHours().get(),
+            maxEpisodes = preferences.persistentEpisodeCacheMaxEpisodes().get(),
+        )
+        val cacheKey = computePersistentEpisodeCacheKey(
+            animeId = download.anime.id,
+            episodeId = download.episode.id,
+            videoTitle = video.videoTitle,
+            videoUrl = video.videoUrl,
+        )
+        val meta = store.getMeta(cacheKey) ?: return false
+        val totalLength = meta.contentLength
+        if (totalLength <= 0L) return false
+
+        return runCatching {
+            val missing = if (isEpisodeFullyCached(totalLength, meta.ranges)) {
+                emptyList()
+            } else if (meta.acceptRanges && totalCachedBytes(meta.ranges) > 0L) {
+                computeMissingRanges(totalLength, meta.ranges)
+            } else {
+                return false
+            }
+
+            download.estimatedTotalBytes = totalLength
+            var currentBytes = totalCachedBytes(meta.ranges)
+            download.downloadedBytes = currentBytes
+            download.progress = ((currentBytes * 100L) / totalLength).toInt().coerceIn(0, 99)
+
+            if (missing.isNotEmpty()) {
+                val client = Injekt.get<NetworkHelper>().client
+                val reqHeaders = video.headers ?: download.source.headers
+                val buf = ByteArray(64 * 1024)
+                for (range in missing) {
+                    val req = Request.Builder()
+                        .url(video.videoUrl)
+                        .headers(reqHeaders)
+                        .header("Range", "bytes=${range.start}-${range.endInclusive}")
+                        .build()
+                    client.newCall(req).execute().use { resp ->
+                        if (resp.code != 206) {
+                            error("Expected 206 Partial Content for range reuse, got ${resp.code}")
+                        }
+                        var cursor = range.start
+                        var remaining = range.endInclusive - range.start + 1L
+                        val stream = resp.body.byteStream()
+                        while (remaining > 0L) {
+                            val maxRead = minOf(buf.size.toLong(), remaining).toInt()
+                            val read = stream.read(buf, 0, maxRead)
+                            if (read <= 0) break
+                            store.writeRange(cacheKey, cursor, buf, read)
+                            cursor += read
+                            remaining -= read
+                            currentBytes += read
+                            download.downloadedBytes = currentBytes
+                            download.progress = ((currentBytes * 100L) / totalLength).toInt().coerceIn(0, 99)
+                        }
+                        if (remaining > 0L) {
+                            error("Truncated upstream range while filling episode cache")
+                        }
+                    }
+                }
+            }
+
+            context.contentResolver.openOutputStream(videoFile.uri)?.use { out ->
+                store.copyCachedFileTo(cacheKey, out) { copied ->
+                    download.downloadedBytes = copied
+                    download.progress = ((copied * 100L) / totalLength).toInt().coerceIn(0, 100)
+                }
+            } ?: error("Cannot open destination download stream")
+
+            download.progress = 100
+            true
+        }.getOrElse { err ->
+            logcat(LogPriority.WARN, err) {
+                "Falling back to full ffmpeg download after episode cache reuse failure"
+            }
+            false
+        }
     }
 
     // ffmpeg is always on safe mode
@@ -896,8 +1000,10 @@ class AnimeDownloader(
     ): UniFile {
         try {
             val file = tmpDir.createFile("${filename}_tmp.mkv")!!
-            withUIContext {
-                context.copyToClipboard("Episode download location", tmpDir.filePath!!.substringBeforeLast("_tmp"))
+            tmpDir.filePath?.substringBeforeLast("_tmp")?.let { targetPath ->
+                withUIContext {
+                    context.copyToClipboard("Episode download location", targetPath)
+                }
             }
 
             // TODO: support other file formats!!
@@ -948,36 +1054,34 @@ class AnimeDownloader(
                                 "com.dv.get.ACTION_LIST_ADD",
                                 "${video.videoUrl.toUri()}<info>$filename.mkv",
                             )
-                            putExtra(
-                                "com.dv.get.ACTION_LIST_PATH",
-                                tmpDir.filePath!!.substringBeforeLast("_"),
-                            )
-                            putExtra("android.media.intent.extra.HTTP_HEADERS", bundle)
-                        }
-                        file.delete()
-                        tmpDir.delete()
-                        queueState.value.find { anime -> anime.video == video }?.let { download ->
-                            download.status = AnimeDownload.State.DOWNLOADED
-                            removeFromQueue(download)
-                            if (areAllAnimeDownloadsFinished()) {
-                                stop()
+                            tmpDir.filePath?.substringBeforeLast("_")?.let { targetPath ->
+                                putExtra("com.dv.get.ACTION_LIST_PATH", targetPath)
                             }
+                            putExtra("android.media.intent.extra.HTTP_HEADERS", bundle)
                         }
                     }
                 }
             } else {
                 intent = Intent(Intent.ACTION_VIEW).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     setDataAndType(video.videoUrl.toUri(), "video/*")
                     putExtra("extra_filename", filename)
                 }
             }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
             return file
         } catch (e: Exception) {
             tmpDir.findFile("${filename}_tmp.mkv")?.delete()
             throw e
         }
+    }
+
+    private fun isExternalDownload(download: AnimeDownload): Boolean {
+        return preferences.useExternalDownloader().get() != download.changeDownloader
+    }
+
+    private fun externalTempBaseName(download: AnimeDownload): String {
+        return DiskUtil.buildValidFilename("${download.anime.title} - ${download.episode.name}")
     }
 
     /**
@@ -989,14 +1093,12 @@ class AnimeDownloader(
     private fun isDownloadSuccessful(
         download: AnimeDownload,
         tmpDir: UniFile,
+        isExternal: Boolean = isExternalDownload(download),
     ): Boolean {
-        // `extension` never contains the leading dot, so the previous `== ".tmp"` check never
-        // matched: unfinished .tmp files were counted as finished downloads (and the real video
-        // file plus a leftover .tmp made a valid download look broken).
-        val downloadedVideo = tmpDir.listFiles().orEmpty()
-            .filterNot { it.isDirectory || it.name.equals(NOMEDIA_FILE, ignoreCase = true) }
-            .filterNot { it.extension.equals("tmp", ignoreCase = true) }
-        return downloadedVideo.size == 1 && downloadedVideo.first().length() > 0L
+        return evaluateAnimeDownloadSuccess(
+            files = tmpDir.listFiles().orEmpty().toList(),
+            isExternal = isExternal,
+        )
     }
 
     /**
@@ -1152,6 +1254,25 @@ class AnimeDownloader(
         private const val FFMPEG_ERROR_LOG_CHARS = 500
 
         private const val NOMEDIA_FILE = ".nomedia"
+
+        internal fun evaluateAnimeDownloadSuccess(
+            files: List<UniFile>,
+            isExternal: Boolean,
+        ): Boolean {
+            // External downloaders (1DM, ADM, system chooser) write outside tmpDir after handoff;
+            // downloadVideoExternal only leaves a 0-byte *_tmp.mkv placeholder on success and throws
+            // if launching the external downloader fails.
+            if (isExternal) {
+                return true
+            }
+            // `extension` never contains the leading dot, so the previous `== ".tmp"` check never
+            // matched: unfinished .tmp files were counted as finished downloads (and the real video
+            // file plus a leftover .tmp made a valid download look broken).
+            val downloadedVideo = files
+                .filterNot { it.isDirectory || it.name.equals(NOMEDIA_FILE, ignoreCase = true) }
+                .filterNot { it.extension.equals("tmp", ignoreCase = true) }
+            return downloadedVideo.size == 1 && downloadedVideo.first().length() > 0L
+        }
     }
 }
 

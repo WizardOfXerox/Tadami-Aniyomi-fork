@@ -121,6 +121,10 @@ class NovelChapterTranslationProcessor(
     private val resolveCredential: suspend (NovelTranslationProvider, Long?) -> CredentialSecret? =
         { provider, sourceId -> TranslationProfileServices.legacyCredentials.resolveLegacyOrNull(provider, sourceId) },
     private val profileRuntime: eu.kanade.tachiyomi.data.translation.profile.ProfileTranslationRuntime? = null,
+    private val googleTranslationService: eu.kanade.tachiyomi.ui.reader.novel.translation.GoogleTranslationService =
+        eu.kanade.tachiyomi.ui.reader.novel.translation.GoogleTranslationService(
+            client = Injekt.get<NetworkHelper>().client,
+        ),
 ) {
 
     /** Compatibility entry point. An incomplete map must never look like a successful chapter. */
@@ -217,6 +221,7 @@ class NovelChapterTranslationProcessor(
             NovelTranslationProvider.GEMINI_PRIVATE -> 16_384
             NovelTranslationProvider.OPENROUTER -> 16_384
             NovelTranslationProvider.DEEPSEEK -> 8_192
+            NovelTranslationProvider.GOOGLE -> 3_500
             else -> 8_192
         }
         // Conservative language expansion/reasoning headroom; exact tokenizer support is not assumed.
@@ -237,6 +242,17 @@ class NovelChapterTranslationProcessor(
         settings: NovelReaderSettings,
         onLog: ((String) -> Unit)?,
     ): List<String?>? {
+        if (settings.translationProvider == NovelTranslationProvider.GOOGLE) {
+            val response = googleTranslationService.translateBatch(
+                texts = segments,
+                params = eu.kanade.tachiyomi.ui.reader.novel.translation.GoogleTranslationParams(
+                    sourceLang = settings.geminiSourceLang,
+                    targetLang = settings.geminiTargetLang,
+                ),
+                onLog = onLog,
+            )
+            return segments.indices.map { idx -> response.translatedByIndex[idx] }
+        }
         val credential = resolveCredential(settings.translationProvider, settings.translationSourceId)
         try {
             return when (settings.translationProvider) {
@@ -277,6 +293,7 @@ class NovelChapterTranslationProcessor(
                     ),
                     onLog,
                 )
+                NovelTranslationProvider.GOOGLE -> error("Handled above")
             }
         } finally {
             credential?.close()

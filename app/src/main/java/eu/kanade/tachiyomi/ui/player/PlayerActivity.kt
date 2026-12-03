@@ -23,6 +23,11 @@ package eu.kanade.tachiyomi.ui.player
 import android.annotation.SuppressLint
 import android.app.PictureInPictureParams
 import android.content.BroadcastReceiver
+import eu.kanade.tachiyomi.data.cache.PersistentEpisodeCacheRuntime
+import eu.kanade.tachiyomi.data.cache.ProxyStreamRegistration
+import eu.kanade.tachiyomi.data.cache.computePersistentEpisodeCacheKey
+import eu.kanade.tachiyomi.data.cache.isProgressiveCacheableVideoUrl
+import tachiyomi.domain.download.service.DownloadPreferences
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -152,7 +157,11 @@ class PlayerActivity : BaseActivity() {
     private val networkPreferences: NetworkPreferences = Injekt.get()
     private val storageManager: StorageManager = Injekt.get()
     private val uiPreferences: UiPreferences = Injekt.get()
+    private val downloadPreferences: DownloadPreferences = Injekt.get()
     private val torrentPlaybackResolver by lazy { TorrentPlaybackResolver(contentResolver) }
+
+    @Volatile
+    private var activeEpisodeProxyUrl: String? = null
 
     private var audioFocusRequest: AudioFocusRequestCompat? = null
 
@@ -280,7 +289,7 @@ class PlayerActivity : BaseActivity() {
         viewModel.saveCurrentEpisodeWatchingProgress()
 
         initJob?.cancel()
-        initJob = lifecycleScope.launch {
+        initJob = lifecycleScope.launchIO {
             viewModel.updateIsLoadingEpisode(true)
             viewModel.updateIsLoadingHosters(true)
 
@@ -295,12 +304,12 @@ class PlayerActivity : BaseActivity() {
                 withUIContext {
                     setInitialEpisodeError(exception)
                 }
-                return@launch
+                return@launchIO
             }
 
             viewModel.updateIsLoadingHosters(false)
 
-            val source = viewModel.currentSource.value ?: return@launch
+            val source = viewModel.currentSource.value ?: return@launchIO
             viewModel.loadHosters(
                 source = source,
                 hosterList = initResult.first.hosterList ?: emptyList(),
@@ -398,6 +407,8 @@ class PlayerActivity : BaseActivity() {
         changeEpisodeJob = null
         torrentResolveJob?.cancel()
         torrentResolveJob = null
+        activeEpisodeProxyUrl?.let { PersistentEpisodeCacheRuntime.proxy.unregister(it) }
+        activeEpisodeProxyUrl = null
         viewModel.cancelPlayerJobs()
         Injekt.get<DiscordPresenceManager>().clearSession(this)
 
@@ -1441,6 +1452,9 @@ class PlayerActivity : BaseActivity() {
             "$option=\"$value\""
         }
 
+        activeEpisodeProxyUrl?.let { PersistentEpisodeCacheRuntime.proxy.unregister(it) }
+        activeEpisodeProxyUrl = null
+
         if (torrentPlaybackResolver.isTorrentLikeUrl(video.videoUrl)) {
             torrentResolveJob?.cancel()
             torrentResolveJob = lifecycleScope.launchIO {
@@ -1461,6 +1475,54 @@ class PlayerActivity : BaseActivity() {
                             finish()
                         }
                     }
+                }
+            }
+        } else if (
+            viewModel.isEpisodeOnline() == true &&
+            downloadPreferences.persistentEpisodeCacheEnabled().get() &&
+            isProgressiveCacheableVideoUrl(video.videoUrl)
+        ) {
+            torrentResolveJob?.cancel()
+            val animeId = viewModel.currentAnime.value?.id
+            val episodeId = viewModel.currentEpisode.value?.id
+            val sourceHeaders = (viewModel.currentSource.value as? AnimeHttpSource)?.headers
+            val retentionHours = downloadPreferences.persistentEpisodeCacheRetentionHours().get()
+            val maxEpisodes = downloadPreferences.persistentEpisodeCacheMaxEpisodes().get()
+            torrentResolveJob = lifecycleScope.launchIO {
+                val playUrl = runCatching {
+                    val upstreamHeaders = okhttp3.Headers.Builder().apply {
+                        sourceHeaders?.forEach { (k, v) -> add(k, v) }
+                        video.headers?.forEach { (k, v) -> set(k, v) }
+                    }.build()
+                    PersistentEpisodeCacheRuntime.store.evictExpiredAndExcess(
+                        retentionHours = retentionHours,
+                        maxEpisodes = maxEpisodes,
+                    )
+                    val cacheKey = computePersistentEpisodeCacheKey(
+                        animeId = animeId,
+                        episodeId = episodeId,
+                        videoTitle = video.videoTitle,
+                        videoUrl = video.videoUrl,
+                    )
+                    PersistentEpisodeCacheRuntime.proxy.registerStream(
+                        ProxyStreamRegistration(
+                            cacheKey = cacheKey,
+                            animeId = animeId,
+                            episodeId = episodeId,
+                            videoTitle = video.videoTitle,
+                            upstreamUrl = video.videoUrl,
+                            headers = upstreamHeaders,
+                        ),
+                    )
+                }.getOrElse { parseVideoUrl(video.videoUrl) }
+                withUIContext {
+                    if (player.isExiting || isMpvDestroyed || isDestroyed || isFinishing) {
+                        return@withUIContext
+                    }
+                    if (playUrl != null && playUrl.startsWith("http://127.0.0.1")) {
+                        activeEpisodeProxyUrl = playUrl
+                    }
+                    loadMpvFile(playUrl, videoOptions)
                 }
             }
         } else {

@@ -207,9 +207,13 @@ fun MangaScreenAuroraImpl(
     onGenreLongClick: ((String) -> Unit)? = null,
     onGenresSearch: ((List<String>) -> Unit)? = null,
     onSourceClick: (() -> Unit)? = null,
+    onChapterSearchQueryChanged: (String) -> Unit = {},
 ) {
     val manga = state.manga
     var selectedGenres by remember { mutableStateOf(emptySet<String>()) }
+    var chapterSearchVisible by androidx.compose.runtime.saveable.rememberSaveable(manga.id) {
+        mutableStateOf(state.chapterSearchQuery.isNotBlank())
+    }
     val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
     val uiPreferences = remember { Injekt.get<UiPreferences>() }
     val entrySuggestionsEnabled by sourcePreferences.entrySuggestionsEnabled().collectAsState()
@@ -841,12 +845,34 @@ fun MangaScreenAuroraImpl(
                                         isDescending = manga.sortDescending(),
                                         unreadFilter = manga.unreadFilter,
                                         filterActive = state.filterActive,
+                                        isSearchActive = chapterSearchVisible || state.chapterSearchQuery.isNotBlank(),
+                                        onClickSearch = {
+                                            if (chapterSearchVisible) {
+                                                chapterSearchVisible = false
+                                                if (state.chapterSearchQuery.isNotEmpty()) {
+                                                    onChapterSearchQueryChanged("")
+                                                }
+                                            } else {
+                                                chapterSearchVisible = true
+                                            }
+                                        },
                                         onClickSort = onToggleSort ?: onFilterButtonClicked,
                                         onLongClickSort = onFilterButtonClicked,
                                         onClickFilter = onToggleUnreadFilter ?: onFilterButtonClicked,
                                         onLongClickFilter = onFilterButtonClicked,
                                         modifier = Modifier.titleScreenStagger(titleStaggerState, 5),
                                     )
+                                    if (chapterSearchVisible || state.chapterSearchQuery.isNotBlank()) {
+                                        eu.kanade.presentation.entries.components.ChapterSearchBar(
+                                            query = state.chapterSearchQuery,
+                                            onQueryChange = onChapterSearchQueryChanged,
+                                            onClose = {
+                                                chapterSearchVisible = false
+                                                onChapterSearchQueryChanged("")
+                                            },
+                                            isAurora = true,
+                                        )
+                                    }
                                 }
 
                                 if (missingChaptersCount > 0) {
@@ -877,7 +903,13 @@ fun MangaScreenAuroraImpl(
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Text(
-                                                text = stringResource(MR.strings.no_chapters_error),
+                                                text = stringResource(
+                                                    if (state.chapterSearchQuery.isNotBlank()) {
+                                                        AYMR.strings.no_matching_chapters
+                                                    } else {
+                                                        MR.strings.no_chapters_error
+                                                    },
+                                                ),
                                                 color = colors.textPrimary.copy(alpha = 0.7f),
                                                 fontSize = 14.sp,
                                             )
@@ -1256,6 +1288,17 @@ fun MangaScreenAuroraImpl(
                                 isDescending = manga.sortDescending(),
                                 unreadFilter = manga.unreadFilter,
                                 filterActive = state.filterActive,
+                                isSearchActive = chapterSearchVisible || state.chapterSearchQuery.isNotBlank(),
+                                onClickSearch = {
+                                    if (chapterSearchVisible) {
+                                        chapterSearchVisible = false
+                                        if (state.chapterSearchQuery.isNotEmpty()) {
+                                            onChapterSearchQueryChanged("")
+                                        }
+                                    } else {
+                                        chapterSearchVisible = true
+                                    }
+                                },
                                 onClickSort = onToggleSort ?: onFilterButtonClicked,
                                 onLongClickSort = onFilterButtonClicked,
                                 onClickFilter = onToggleUnreadFilter ?: onFilterButtonClicked,
@@ -1264,6 +1307,18 @@ fun MangaScreenAuroraImpl(
                                     .auroraCenteredMaxWidth(contentMaxWidthDp)
                                     .titleScreenStagger(titleStaggerState, 5),
                             )
+                            if (chapterSearchVisible || state.chapterSearchQuery.isNotBlank()) {
+                                eu.kanade.presentation.entries.components.ChapterSearchBar(
+                                    query = state.chapterSearchQuery,
+                                    onQueryChange = onChapterSearchQueryChanged,
+                                    onClose = {
+                                        chapterSearchVisible = false
+                                        onChapterSearchQueryChanged("")
+                                    },
+                                    isAurora = true,
+                                    modifier = Modifier.auroraCenteredMaxWidth(contentMaxWidthDp),
+                                )
+                            }
                         }
 
                         if (showScanlatorSelector) {
@@ -1297,7 +1352,13 @@ fun MangaScreenAuroraImpl(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
-                                        text = stringResource(MR.strings.no_chapters_error),
+                                        text = stringResource(
+                                            if (state.chapterSearchQuery.isNotBlank()) {
+                                                AYMR.strings.no_matching_chapters
+                                            } else {
+                                                MR.strings.no_chapters_error
+                                            },
+                                        ),
                                         color = Color.White.copy(alpha = 0.7f),
                                         fontSize = 14.sp,
                                     )

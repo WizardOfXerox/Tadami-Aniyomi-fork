@@ -59,20 +59,10 @@ fun SettingsAuroraContent(
     navigator: Navigator,
     onBackClick: () -> Unit,
 ) {
-    val unlockableManager = remember { Injekt.get<UnlockableManager>() }
     val uiPreferences = remember { Injekt.get<UiPreferences>() }
     val darkRimLightEnabled by uiPreferences.auroraDarkRimLightEnabled().collectAsState()
     val items = remember {
-        mainSettingsNavigationItems().filter { item ->
-            if (item.key == "treasury") {
-                shouldShowTreasury(
-                    isDebugBuild = BuildConfig.DEBUG,
-                    unlockedUnlockables = unlockableManager.getUnlockedUnlockables(),
-                )
-            } else {
-                true
-            }
-        }
+        mainSettingsNavigationItems()
     }
     AuroraBackground {
         LazyColumn(

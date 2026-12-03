@@ -190,6 +190,7 @@ internal fun translationCacheModelIdOf(
         NovelTranslationProvider.MISTRAL -> mistralModel.trim()
         NovelTranslationProvider.NVIDIA -> nvidiaModel.trim()
         NovelTranslationProvider.OLLAMA_CLOUD -> ollamaCloudModel.trim()
+        NovelTranslationProvider.GOOGLE -> "google-translate"
     }
 }
 

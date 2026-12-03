@@ -1338,6 +1338,7 @@ class NovelReaderScreenModel(
                 NovelTranslationProvider.MISTRAL -> refreshMistralModels()
                 NovelTranslationProvider.NVIDIA -> refreshNvidiaModels()
                 NovelTranslationProvider.OLLAMA_CLOUD -> refreshOllamaCloudModels()
+                NovelTranslationProvider.GOOGLE -> Unit
             }
         }
     }
@@ -2650,6 +2651,7 @@ class NovelReaderScreenModel(
             NovelTranslationProvider.MISTRAL -> refreshMistralModels()
             NovelTranslationProvider.NVIDIA -> refreshNvidiaModels()
             NovelTranslationProvider.OLLAMA_CLOUD -> refreshOllamaCloudModels()
+            NovelTranslationProvider.GOOGLE -> Unit
         }
     }
     // ---------------------------------------------------------------------------------------------

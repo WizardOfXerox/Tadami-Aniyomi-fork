@@ -91,6 +91,7 @@ android {
         getByName("debug").res.directories += generatedBuildDir.resolve("android/res").path
         getByName("release").res.directories += generatedBuildDir.resolve("android/res").path
         getByName("preview").res.directories += "src/debug/res"
+        getByName("preview").res.directories += generatedBuildDir.resolve("android/res").path
         getByName("benchmark").res.directories += "src/debug/res"
         // Generated locales_config.xml lives here (see localesConfigTask); debug/release already
         // include it. Without this the benchmark variant fails with "Unresolved reference
@@ -198,7 +199,7 @@ val localesConfigTask = getLocalesConfigTask(
 )
 
 tasks.matching {
-    it.name == "preBuild" || it.name == "preDebugBuild" || it.name == "preReleaseBuild"
+    it.name == "preBuild" || it.name == "preDebugBuild" || it.name == "prePreviewBuild" || it.name == "preReleaseBuild"
 }.configureEach {
     dependsOn(localesConfigTask)
 }

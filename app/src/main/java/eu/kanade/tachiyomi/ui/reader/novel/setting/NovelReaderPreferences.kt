@@ -317,6 +317,7 @@ enum class NovelTranslationProvider {
     MISTRAL,
     NVIDIA,
     OLLAMA_CLOUD,
+    GOOGLE,
 }
 
 enum class NovelTtsHighlightMode {
@@ -741,6 +742,8 @@ class NovelReaderPreferences(
     fun autoScroll() = preferenceStore.getBoolean("novel_reader_auto_scroll", false)
 
     fun autoScrollInterval() = preferenceStore.getInt("novel_reader_auto_scroll_interval", DEFAULT_AUTO_SCROLL_INTERVAL)
+
+    fun autoScrollSpeed() = preferenceStore.getInt("novel_reader_auto_scroll_speed", 0)
 
     fun autoScrollOffset() = preferenceStore.getInt("novel_reader_auto_scroll_offset", DEFAULT_AUTO_SCROLL_OFFSET)
 

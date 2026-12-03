@@ -417,7 +417,7 @@ internal fun shouldStartInWebView(
     // !showWebView branch: letting the paged flow switch it on is what produced a blank screen.
     if (bookModeEnabled) return false
     if (contentBlocksCount <= 0) return true
-    if (pageReaderEnabled) return false
+    if (pageReaderEnabled) return preferWebViewRenderer
     if (richNativeRendererExperimentalEnabled && richContentUnsupportedFeaturesDetected) return true
     return preferWebViewRenderer
 }

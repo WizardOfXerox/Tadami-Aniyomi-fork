@@ -80,6 +80,7 @@ import eu.kanade.domain.source.manga.interactor.GetMangaIncognitoState
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.relativeDateTimeText
 import eu.kanade.presentation.reader.DisplayRefreshHost
+import eu.kanade.presentation.reader.MangaPageTranslationOverlay
 import eu.kanade.presentation.reader.OrientationSelectDialog
 import eu.kanade.presentation.reader.PageIndicatorText
 import eu.kanade.presentation.reader.ReaderChapterListItem
@@ -860,6 +861,13 @@ class ReaderActivity : BaseActivity() {
                         colorBlendMode = colorOverlayBlendMode,
                     )
 
+                    MangaPageTranslationOverlay(
+                        state = state.pageTranslation,
+                        onHideOverlay = viewModel::dismissPageTranslationOverlay,
+                        onRetranslate = viewModel::retranslateCurrentPage,
+                        onDismissError = viewModel::dismissPageTranslationOverlay,
+                    )
+
                     ReaderAppBars(
                         visible = state.menuVisible,
 
@@ -921,6 +929,11 @@ class ReaderActivity : BaseActivity() {
                         },
                         isAutoScrollExpanded = state.isAutoScrollExpanded,
                         onToggleExpand = viewModel::toggleAutoScrollExpand,
+
+                        pageTranslationActive = state.pageTranslation.overlayVisible,
+                        onClickTranslatePage = {
+                            viewModel.translateOrToggleCurrentPage()
+                        },
 
                         bottomBarPosition = bottomBarPosition,
 

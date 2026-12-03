@@ -30,6 +30,7 @@ internal fun resolveTranslationReasoningOptions(
                 normalizedModel.startsWith("deepseek-r1") -> listOf("none", "low", "medium", "high")
             else -> listOf("none")
         }
+        NovelTranslationProvider.GOOGLE -> emptyList()
     }
 }
 

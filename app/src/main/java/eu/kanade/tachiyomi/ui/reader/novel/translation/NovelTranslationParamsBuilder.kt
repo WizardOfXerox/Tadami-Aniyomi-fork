@@ -178,6 +178,7 @@ internal fun NovelReaderSettings.hasConfiguredTranslationProvider(novelId: Long?
                 (referenced || ollamaCloudApiKey.isNotBlank()) &&
                 ollamaCloudModel.isNotBlank()
         }
+        NovelTranslationProvider.GOOGLE -> geminiTargetLang.isNotBlank()
     }
 }
 
@@ -205,6 +206,7 @@ internal fun NovelReaderSettings.translationConcurrencyLimit(): Int {
         NovelTranslationProvider.OPENROUTER -> 1
         NovelTranslationProvider.DEEPSEEK -> geminiConcurrency.coerceIn(1, MAX_DEEPSEEK_CONCURRENCY)
         NovelTranslationProvider.OLLAMA_CLOUD -> geminiConcurrency.coerceIn(1, 8)
+        NovelTranslationProvider.GOOGLE -> geminiConcurrency.coerceIn(1, 8)
         else -> geminiConcurrency.coerceIn(1, 8)
     }
 }
@@ -242,6 +244,7 @@ private fun NovelReaderSettings.translationPromptFamily(): NovelTranslationPromp
         NovelTranslationProvider.MISTRAL,
         NovelTranslationProvider.NVIDIA,
         NovelTranslationProvider.OLLAMA_CLOUD,
+        NovelTranslationProvider.GOOGLE,
         ->
             resolveNovelTranslationPromptFamily(geminiTargetLang)
     }
@@ -328,6 +331,7 @@ internal fun NovelReaderSettings.translationRequestConfigLog(): String {
             "baseUrl=${params.baseUrl.trim().translationLogEndpoint()}, temp=${params.temperature.toLogFloat()}, " +
                 "topP=${params.topP.toLogFloat()}, think=$reasoning, stream=false"
         }
+        NovelTranslationProvider.GOOGLE -> "engine=google-translate-fast"
     }
     return redactTranslationDiagnostic(
         "$common, $sampling",

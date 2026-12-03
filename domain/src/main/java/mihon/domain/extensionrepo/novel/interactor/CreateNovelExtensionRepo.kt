@@ -4,6 +4,7 @@ import logcat.LogPriority
 import mihon.domain.extensionrepo.model.ExtensionRepo
 import mihon.domain.extensionstore.model.ExtensionStore
 import mihon.domain.extensionstore.model.legacyBaseUrl
+import mihon.domain.extensionstore.model.normalizeExtensionRepoInputUrl
 import mihon.domain.extensionstore.model.repoDisplayNameFallback
 import mihon.domain.extensionstore.model.toExtensionStoreBaseUrl
 import mihon.domain.extensionstore.novel.repository.NovelExtensionStoreRepository
@@ -22,7 +23,11 @@ class CreateNovelExtensionRepo(
         displayName: String? = null,
         forceLocalInsert: Boolean = false,
     ): Result {
-        val normalizedUrl = url.toHttpUrlOrNull()?.toString() ?: return Result.InvalidUrl
+        val normalizedUrl = url
+            .normalizeExtensionRepoInputUrl()
+            .toHttpUrlOrNull()
+            ?.toString()
+            ?: return Result.InvalidUrl
 
         return when {
             normalizedUrl.endsWith(indexSuffix) || normalizedUrl.endsWith("/repo.json") -> {

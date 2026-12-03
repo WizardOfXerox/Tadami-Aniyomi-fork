@@ -93,6 +93,21 @@ class DownloadPreferences(
 
     fun novelDownloadJitterMs() = preferenceStore.getInt("novel_download_jitter_ms", 400)
 
+    fun persistentEpisodeCacheEnabled() = preferenceStore.getBoolean(
+        "pref_persistent_episode_cache_enabled",
+        false,
+    )
+
+    fun persistentEpisodeCacheRetentionHours() = preferenceStore.getInt(
+        "pref_persistent_episode_cache_retention_hours",
+        24,
+    )
+
+    fun persistentEpisodeCacheMaxEpisodes() = preferenceStore.getInt(
+        "pref_persistent_episode_cache_max_episodes",
+        20,
+    )
+
     fun novelDownloadTimeoutMs() = preferenceStore.getInt("novel_download_timeout_ms", 30_000)
 
     fun novelDownloadFailureCooldownMs() = preferenceStore.getInt("novel_download_failure_cooldown_ms", 60_000)

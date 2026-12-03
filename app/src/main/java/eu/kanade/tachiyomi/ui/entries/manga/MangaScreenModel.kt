@@ -2155,6 +2155,10 @@ class MangaScreenModel(
         }
     }
 
+    fun updateChapterSearchQuery(query: String) {
+        updateSuccessState { it.copy(chapterSearchQuery = query) }
+    }
+
     sealed interface State {
         @Immutable
         data object Loading : State
@@ -2184,6 +2188,7 @@ class MangaScreenModel(
             val deletionProgress: ChapterDeletionProgress? = null,
             /** Display-only preview from source list (after getChapterList, before full sync). Real persisted chapters come via DB flow. */
             val chapterSourcePreview: List<ChapterList.Item>? = null,
+            val chapterSearchQuery: String = "",
         ) : State {
             @Immutable
             data class ChapterDeletionProgress(val deleted: Int, val total: Int)
@@ -2260,6 +2265,13 @@ class MangaScreenModel(
                     .filter { (chapter) -> applyFilter(unreadFilter) { !chapter.read } }
                     .filter { (chapter) -> applyFilter(bookmarkedFilter) { chapter.bookmark } }
                     .filter { applyFilter(downloadedFilter) { it.isDownloaded || isLocalManga } }
+                    .filter { (chapter) ->
+                        eu.kanade.presentation.entries.components.matchesChapterSearchQuery(
+                            name = chapter.name,
+                            scanlator = chapter.scanlator,
+                            query = chapterSearchQuery,
+                        )
+                    }
                     .sortedWith { (chapter1), (chapter2) ->
                         chapterSort.invoke(
                             chapter1,

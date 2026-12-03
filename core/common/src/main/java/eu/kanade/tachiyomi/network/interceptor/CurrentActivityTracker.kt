@@ -54,27 +54,43 @@ object CurrentActivityTracker : Application.ActivityLifecycleCallbacks {
 }
 
 /**
- * Attaches [webView] to the resumed activity's window as an invisible overlay and reports whether
- * it happened.
+ * Attaches [webView] to the resumed activity's window behind the content hierarchy without
+ * rendering visible pixels, and reports whether it happened.
  *
  * Cloudflare's managed challenge only completes in a WebView that actually renders: an unattached
  * one never draws a frame, so the handshake stalls until the solve timeout while the same
- * challenge passes in a visible WebView. The overlay is fully transparent and refuses touches, so
- * the reader never notices it. Without a resumed activity the WebView stays unattached and the
- * caller keeps the previous, detached behaviour.
+ * challenge passes in a visible WebView. Placing it behind child 0 with sub-quantization alpha
+ * (`0.001f`, which stays non-zero for HWUI draw scheduling while rounding to 0 in 8-bit alpha) and
+ * refusing focus/touches ensures live webpages and ads never bleed through on top of the app UI.
+ * Without a resumed activity the WebView stays unattached and the caller keeps the previous,
+ * detached behaviour.
  */
 fun attachWebViewToWindow(webView: WebView): Boolean {
     val activity = CurrentActivityTracker.current ?: return false
     val decorView = activity.window?.decorView as? android.widget.FrameLayout ?: return false
     return runCatching {
-        if (webView.parent === decorView) return true
-        (webView.parent as? android.view.ViewGroup)?.removeView(webView)
-        webView.alpha = 0.01f
+        webView.alpha = INVISIBLE_WEBVIEW_ALPHA
         webView.isClickable = false
         webView.isFocusable = false
         webView.isFocusableInTouchMode = false
+        if (webView.parent === decorView) {
+            if (decorView.indexOfChild(webView) > 0) {
+                decorView.removeView(webView)
+                decorView.addView(
+                    webView,
+                    0,
+                    android.widget.FrameLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+            }
+            return true
+        }
+        (webView.parent as? android.view.ViewGroup)?.removeView(webView)
         decorView.addView(
             webView,
+            0,
             android.widget.FrameLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
@@ -86,4 +102,13 @@ fun attachWebViewToWindow(webView: WebView): Boolean {
     }.getOrDefault(false)
 }
 
+fun detachWebViewFromWindow(webView: WebView) {
+    runCatching {
+        (webView.parent as? android.view.ViewGroup)?.removeView(webView)
+    }.onFailure { error ->
+        logcat(TAG, LogPriority.WARN) { "Failed to detach WebView from window: $error" }
+    }
+}
+
+private const val INVISIBLE_WEBVIEW_ALPHA = 0.001f
 private const val TAG = "CFWebView"

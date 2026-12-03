@@ -682,7 +682,20 @@ object SettingsLibraryScreen : SearchableSettings {
     ): Preference.PreferenceGroup {
         val fullNumberOfItemsPref = libraryPreferences.categoryFullNumberOfItems()
         val showFullNumberOfItems by fullNumberOfItemsPref.collectAsStateWithLifecycle()
+        val titleMaxLinesPref = libraryPreferences.titleMaxLines()
+        val titleMaxLines by titleMaxLinesPref.collectAsStateWithLifecycle()
         val preferenceItems = buildList {
+            add(
+                Preference.PreferenceItem.ListPreference(
+                    preference = titleMaxLinesPref,
+                    entries = (1..4).associateWith { it.toString() }.toImmutableMap(),
+                    title = stringResource(AYMR.strings.pref_library_title_max_lines),
+                    subtitle = stringResource(
+                        AYMR.strings.pref_library_title_max_lines_summary,
+                        titleMaxLines.coerceIn(1, 4),
+                    ),
+                ),
+            )
             add(
                 Preference.PreferenceItem.SwitchPreference(
                     preference = uiPreferences.auroraLibraryImmersiveMode(),

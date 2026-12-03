@@ -20,9 +20,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import eu.kanade.presentation.browse.components.SourceFilterSearchField
+import eu.kanade.presentation.browse.components.matchesSourceFilterQuery
 import eu.kanade.presentation.components.AdaptiveSheet
 import eu.kanade.tachiyomi.novelsource.model.NovelFilter
 import eu.kanade.tachiyomi.novelsource.model.NovelFilterList
@@ -55,45 +61,52 @@ fun SourceFilterNovelDialog(
     onDeleteSavedSearch: (SavedSearch) -> Unit = {},
 ) {
     val updateFilters = { onUpdate(filters) }
+    var filterQuery by rememberSaveable { mutableStateOf("") }
 
     AdaptiveSheet(onDismissRequest = onDismissRequest) {
         LazyColumn {
             stickyHeader {
-                Row(
-                    modifier = Modifier
-                        .background(MaterialTheme.colorScheme.background)
-                        .padding(8.dp),
-                ) {
-                    TextButton(onClick = onReset) {
-                        Text(
-                            text = stringResource(MR.strings.action_reset),
-                            style = LocalTextStyle.current.copy(
-                                color = MaterialTheme.colorScheme.primary,
-                            ),
-                        )
-                    }
+                Column(modifier = Modifier.background(MaterialTheme.colorScheme.background)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(8.dp),
+                    ) {
+                        TextButton(onClick = onReset) {
+                            Text(
+                                text = stringResource(MR.strings.action_reset),
+                                style = LocalTextStyle.current.copy(
+                                    color = MaterialTheme.colorScheme.primary,
+                                ),
+                            )
+                        }
 
-                    TextButton(onClick = onSaveSearch) {
-                        Icon(
-                            imageVector = Icons.Outlined.Save,
-                            contentDescription = stringResource(AYMR.strings.save_search),
-                        )
-                    }
+                        TextButton(onClick = onSaveSearch) {
+                            Icon(
+                                imageVector = Icons.Outlined.Save,
+                                contentDescription = stringResource(AYMR.strings.save_search),
+                            )
+                        }
 
-                    Spacer(modifier = Modifier.weight(1f))
+                        Spacer(modifier = Modifier.weight(1f))
 
-                    Button(onClick = {
-                        onFilter()
-                        onDismissRequest()
-                    }) {
-                        Text(stringResource(MR.strings.action_filter))
+                        Button(onClick = {
+                            onFilter()
+                            onDismissRequest()
+                        }) {
+                            Text(stringResource(MR.strings.action_filter))
+                        }
                     }
+                    SourceFilterSearchField(
+                        query = filterQuery,
+                        onQueryChange = { filterQuery = it },
+                    )
+                    HorizontalDivider()
                 }
-                HorizontalDivider()
             }
 
             items(filters) {
-                FilterItem(it, updateFilters)
+                FilterItem(filter = it, query = filterQuery, onUpdate = updateFilters)
             }
 
             if (savedSearches.isNotEmpty()) {
@@ -133,15 +146,21 @@ fun SourceFilterNovelDialog(
 }
 
 @Composable
-private fun FilterItem(filter: NovelFilter<*>, onUpdate: () -> Unit) {
+private fun FilterItem(
+    filter: NovelFilter<*>,
+    query: String = "",
+    onUpdate: () -> Unit,
+) {
+    val hasQuery = query.isNotBlank()
     when (filter) {
         is NovelFilter.Header -> {
-            HeadingItem(filter.name)
+            if (!hasQuery) HeadingItem(filter.name)
         }
         is NovelFilter.Separator -> {
-            HorizontalDivider()
+            if (!hasQuery) HorizontalDivider()
         }
         is NovelFilter.CheckBox -> {
+            if (hasQuery && !matchesSourceFilterQuery(filter.name, query)) return
             CheckboxItem(
                 label = filter.name,
                 checked = filter.state,
@@ -151,6 +170,7 @@ private fun FilterItem(filter: NovelFilter<*>, onUpdate: () -> Unit) {
             }
         }
         is NovelFilter.Switch -> {
+            if (hasQuery && !matchesSourceFilterQuery(filter.name, query)) return
             CheckboxItem(
                 label = filter.name,
                 checked = filter.state,
@@ -160,6 +180,7 @@ private fun FilterItem(filter: NovelFilter<*>, onUpdate: () -> Unit) {
             }
         }
         is NovelFilter.TriState -> {
+            if (hasQuery && !matchesSourceFilterQuery(filter.name, query)) return
             TriStateItem(
                 label = filter.name,
                 state = filter.state.toTriStateFilter(),
@@ -169,6 +190,7 @@ private fun FilterItem(filter: NovelFilter<*>, onUpdate: () -> Unit) {
             }
         }
         is NovelFilter.Text -> {
+            if (hasQuery && !matchesSourceFilterQuery(filter.name, query)) return
             TextItem(
                 label = filter.name,
                 value = filter.state,
@@ -178,6 +200,13 @@ private fun FilterItem(filter: NovelFilter<*>, onUpdate: () -> Unit) {
             }
         }
         is NovelFilter.Select<*> -> {
+            if (
+                hasQuery &&
+                !matchesSourceFilterQuery(filter.name, query) &&
+                filter.values.none { matchesSourceFilterQuery(it.toString(), query) }
+            ) {
+                return
+            }
             SelectItem(
                 label = filter.name,
                 options = filter.values,
@@ -189,11 +218,18 @@ private fun FilterItem(filter: NovelFilter<*>, onUpdate: () -> Unit) {
             )
         }
         is NovelFilter.Sort -> {
+            val headingMatches = matchesSourceFilterQuery(filter.name, query)
+            val matchingIndices = filter.values.mapIndexedNotNull { index, item ->
+                if (!hasQuery || headingMatches || matchesSourceFilterQuery(item, query)) index else null
+            }
+            if (hasQuery && matchingIndices.isEmpty()) return
             CollapsibleBox(
                 heading = filter.name,
+                forceExpanded = true.takeIf { hasQuery },
             ) {
                 Column {
-                    filter.values.mapIndexed { index, item ->
+                    matchingIndices.forEach { index ->
+                        val item = filter.values[index]
                         SortItem(
                             label = item,
                             sortDescending = filter.state?.ascending?.not()
@@ -218,16 +254,40 @@ private fun FilterItem(filter: NovelFilter<*>, onUpdate: () -> Unit) {
             }
         }
         is NovelFilter.Group<*> -> {
+            val headingMatches = matchesSourceFilterQuery(filter.name, query)
+            val children = filter.state.filterIsInstance<NovelFilter<*>>()
+            val visibleChildren = if (!hasQuery || headingMatches) {
+                children
+            } else {
+                children.filter { it.matchesFilterSearch(query) }
+            }
+            if (hasQuery && !headingMatches && visibleChildren.isEmpty()) return
+            val childQuery = if (headingMatches) "" else query
             CollapsibleBox(
                 heading = filter.name,
+                forceExpanded = true.takeIf { hasQuery },
             ) {
                 Column {
-                    filter.state
-                        .filterIsInstance<NovelFilter<*>>()
-                        .map { FilterItem(filter = it, onUpdate = onUpdate) }
+                    visibleChildren.forEach {
+                        FilterItem(filter = it, query = childQuery, onUpdate = onUpdate)
+                    }
                 }
             }
         }
+    }
+}
+
+private fun NovelFilter<*>.matchesFilterSearch(query: String): Boolean {
+    if (query.isBlank()) return true
+    return when (this) {
+        is NovelFilter.Header, is NovelFilter.Separator -> false
+        is NovelFilter.Select<*> -> matchesSourceFilterQuery(name, query) ||
+            values.any { matchesSourceFilterQuery(it.toString(), query) }
+        is NovelFilter.Sort -> matchesSourceFilterQuery(name, query) ||
+            values.any { matchesSourceFilterQuery(it, query) }
+        is NovelFilter.Group<*> -> matchesSourceFilterQuery(name, query) ||
+            state.filterIsInstance<NovelFilter<*>>().any { it.matchesFilterSearch(query) }
+        else -> matchesSourceFilterQuery(name, query)
     }
 }
 

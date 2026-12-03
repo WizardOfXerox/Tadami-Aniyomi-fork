@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.data.backup.models.BooleanPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.FloatPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.IntPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.LongPreferenceValue
+import eu.kanade.tachiyomi.data.backup.models.PreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringPreferenceValue
 import eu.kanade.tachiyomi.data.backup.models.StringSetPreferenceValue
 import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateJob
@@ -125,8 +126,9 @@ class PreferenceRestorer(
         val backupNovelCategoriesById = backupNovelCategories?.associateBy { it.id.toString() }.orEmpty()
 
         val prefs = preferenceStore.getAll()
-        toRestore.forEach { (key, value) ->
+        toRestore.forEach { (rawKey, rawValue) ->
             try {
+                val (key, value) = normalizeRestoredThemePreference(rawKey, rawValue)
                 when (value) {
                     is IntPreferenceValue -> {
                         if (prefs[key] is Int?) {
@@ -184,7 +186,7 @@ class PreferenceRestorer(
                     }
                 }
             } catch (e: Exception) {
-                Log.e("PreferenceRestorer", "Failed to restore preference <$key>", e)
+                Log.e("PreferenceRestorer", "Failed to restore preference <$rawKey>", e)
             }
         }
     }
@@ -244,5 +246,46 @@ class PreferenceRestorer(
             "download_new_novel_categories",
             "download_new_novel_categories_exclude",
         )
+
+        private val KOMIKKU_CUSTOM_COLOR_KEYS = setOf(
+            "color_theme",
+            "pref_custom_theme_color",
+            "custom_theme_color",
+            "theme_custom_color",
+            "pref_custom_theme_color_key",
+        )
+
+        internal fun normalizeRestoredThemePreference(
+            key: String,
+            value: PreferenceValue,
+        ): Pair<String, PreferenceValue> {
+            if (key == "pref_app_theme" && value is StringPreferenceValue) {
+                if (value.value.equals("CUSTOM_THEME", ignoreCase = true) ||
+                    value.value.equals("CUSTOM", ignoreCase = true)
+                ) {
+                    return key to StringPreferenceValue("CUSTOM")
+                }
+            }
+            if (key in KOMIKKU_CUSTOM_COLOR_KEYS) {
+                when (value) {
+                    is IntPreferenceValue -> return "pref_custom_theme_color_key" to value
+                    is StringPreferenceValue -> {
+                        val clean = value.value.trim().removePrefix("#")
+                        val parsed = if (clean.length == 6 || clean.length == 8) {
+                            clean.toLongOrNull(16)?.let {
+                                (0xFF000000L or (it and 0x00FFFFFFL)).toInt()
+                            }
+                        } else {
+                            null
+                        }
+                        if (parsed != null) {
+                            return "pref_custom_theme_color_key" to IntPreferenceValue(parsed)
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+            return key to value
+        }
     }
 }

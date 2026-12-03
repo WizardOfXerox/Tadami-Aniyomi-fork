@@ -15,6 +15,7 @@ import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.interceptor.CloudflareChallengeDetector
 import eu.kanade.tachiyomi.network.interceptor.HttpErrorPageDetector
 import eu.kanade.tachiyomi.network.interceptor.attachWebViewToWindow
+import eu.kanade.tachiyomi.network.interceptor.detachWebViewFromWindow
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -168,6 +169,7 @@ internal object NovelWebViewFetchBridge {
                         return toFetchResponse(payload)
                     }
                 } finally {
+                    detachAndPauseWebView()
                     markHostDone(host)
                 }
                 return null
@@ -206,6 +208,7 @@ internal object NovelWebViewFetchBridge {
                 }
                 return null
             } finally {
+                detachAndPauseWebView()
                 markHostDone(host)
             }
         }
@@ -617,8 +620,18 @@ internal object NovelWebViewFetchBridge {
         return loadedOrigin == targetOrigin || landed?.startsWith("$targetOrigin") == true
     }
 
+    private fun detachAndPauseWebView() {
+        handler.post {
+            webView?.let { view ->
+                view.onPause()
+                detachWebViewFromWindow(view)
+            }
+        }
+    }
+
     private fun ensureWebView(): WebView {
         webView?.let { view ->
+            view.onResume()
             attachWebViewToWindow(view)
             return view
         }

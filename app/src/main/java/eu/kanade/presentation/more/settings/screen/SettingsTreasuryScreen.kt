@@ -1,6 +1,7 @@
 package eu.kanade.presentation.more.settings.screen
 
 import android.app.Activity
+import android.widget.Toast
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -34,17 +35,23 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -78,6 +85,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -85,11 +94,20 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
 import com.tadami.aurora.BuildConfig
 import dev.icerock.moko.resources.StringResource
+import eu.kanade.domain.achievement.AchievementUnlockController
+import eu.kanade.domain.easteregg.aurora.AuroraEchoBus
+import eu.kanade.domain.easteregg.aurora.AuroraHeartManager
+import eu.kanade.domain.easteregg.aurora.AuroraPayload
+import eu.kanade.domain.easteregg.lattice.LatticeProtocolManager
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.UserProfilePreferences
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.components.allAuraPalettes
+import eu.kanade.presentation.easteregg.aurora.AuroraCodexScreen
+import eu.kanade.presentation.easteregg.crystal.CrystalLivingCornerDebugScreen
+import eu.kanade.presentation.easteregg.crystal.CrystalMemorialScreen
 import eu.kanade.presentation.easteregg.crystal.CrystalTreasuryEntry
+import eu.kanade.presentation.easteregg.crystal.isCrystalLivingLabAvailable
 import eu.kanade.presentation.easteregg.crystal.openCrystalCollection
 import eu.kanade.presentation.more.resolveAuroraMoreCardBorderColor
 import eu.kanade.presentation.more.resolveAuroraMoreCardContainerColor
@@ -102,10 +120,17 @@ import eu.kanade.presentation.theme.AuroraTheme
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.ui.home.components.AvatarFrameDecorations
 import eu.kanade.tachiyomi.ui.home.components.avatarGlitch
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tachiyomi.data.achievement.UnlockableManager
+import tachiyomi.data.achievement.UserProfileManager
+import tachiyomi.data.achievement.handler.PointsManager
 import tachiyomi.domain.achievement.model.Achievement
+import tachiyomi.domain.achievement.model.UserPoints
 import tachiyomi.domain.easteregg.crystal.CrystalMemorialIds
+import tachiyomi.domain.easteregg.crystal.CrystalMemorialRepository
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -166,6 +191,38 @@ object SettingsTreasuryScreen : SearchableSettings {
             }
         }
         val achievements by achievementRepository.getAll().collectAsStateWithLifecycle(initialValue = emptyList())
+        val allProgress by achievementRepository.getAllProgress().collectAsStateWithLifecycle(initialValue = emptyList())
+        val unlockedAchievementIds = remember(allProgress) {
+            allProgress.asSequence()
+                .filter { it.isUnlocked }
+                .map { it.achievementId }
+                .toSet()
+        }
+        val pointsManager = remember { Injekt.get<PointsManager>() }
+        val userPoints by pointsManager.subscribeToPoints().collectAsStateWithLifecycle(initialValue = UserPoints())
+        val unlockController = remember {
+            AchievementUnlockController(
+                achievementRepository = achievementRepository,
+                unlockableManager = unlockableManager,
+                userProfileManager = Injekt.get<UserProfileManager>(),
+                pointsManager = pointsManager,
+                crystalMemorialRepository = Injekt.get<CrystalMemorialRepository>(),
+            )
+        }
+        val hiddenThemes = remember { AppTheme.entries.filter(AppTheme::isHidden) }
+        val extraCustomizationIds = remember { allKnownCustomizationUnlockableIds() }
+        val cosmeticCatalog = remember(achievements, hiddenThemes) {
+            buildCosmeticCatalog(
+                achievements = achievements,
+                hiddenThemes = hiddenThemes,
+            )
+        }
+        val allCosmeticIds = remember(cosmeticCatalog) {
+            cosmeticCatalog.mapTo(linkedSetOf()) { it.id }
+        }
+        val unlockedCosmeticIds = remember(rawUnlockedUnlockables, cosmeticCatalog) {
+            normalizeUnlockedCosmetics(rawUnlockedUnlockables, cosmeticCatalog)
+        }
 
         val rewardToAchievementMap = remember(achievements) {
             val map = mutableMapOf<String, Achievement>()
@@ -938,6 +995,310 @@ object SettingsTreasuryScreen : SearchableSettings {
                         ?: "none",
                     amoled = amoled,
                 )
+            },
+        )
+
+        preferences.add(
+            Preference.PreferenceItem.CustomPreference(
+                title = "Achievement & Customization Unlocks",
+            ) {
+                val context = LocalContext.current
+                val mutationScope = rememberCoroutineScope()
+                var showAchievementManagerDialog by remember { mutableStateOf(false) }
+                var showCosmeticManagerDialog by remember { mutableStateOf(false) }
+                var showXpEditorDialog by remember { mutableStateOf(false) }
+                var showLockAllConfirmDialog by remember { mutableStateOf(false) }
+                var isUnlockMutationRunning by remember { mutableStateOf(false) }
+
+                val runUnlockAll = {
+                    if (!isUnlockMutationRunning) {
+                        isUnlockMutationRunning = true
+                        mutationScope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    unlockController.unlockAll(
+                                        achievements = achievements,
+                                        extraCustomizationIds = extraCustomizationIds,
+                                        hiddenThemes = hiddenThemes,
+                                    )
+                                }
+                            }.onSuccess {
+                                Toast.makeText(
+                                    context,
+                                    "Unlocked ${achievements.size} achievements and all customizations",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }.onFailure { error ->
+                                Toast.makeText(
+                                    context,
+                                    "Unlock failed: ${error.message ?: "unknown error"}",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                            isUnlockMutationRunning = false
+                            showAchievementManagerDialog = false
+                        }
+                    }
+                }
+
+                val runLockAll = {
+                    if (!isUnlockMutationRunning) {
+                        isUnlockMutationRunning = true
+                        mutationScope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    unlockController.lockAll(
+                                        achievements = achievements,
+                                        extraCustomizationIds = extraCustomizationIds,
+                                        hiddenThemes = hiddenThemes,
+                                    )
+                                }
+                            }.onSuccess {
+                                Toast.makeText(
+                                    context,
+                                    "Locked all achievements and customizations",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }.onFailure { error ->
+                                Toast.makeText(
+                                    context,
+                                    "Lock failed: ${error.message ?: "unknown error"}",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                            isUnlockMutationRunning = false
+                            showLockAllConfirmDialog = false
+                            showAchievementManagerDialog = false
+                        }
+                    }
+                }
+
+                TreasuryUnlockControlsCard(
+                    unlockedAchievementsCount = unlockedAchievementIds.size,
+                    totalAchievementsCount = achievements.size,
+                    unlockedCosmeticsCount = unlockedCosmeticIds.size,
+                    totalCosmeticsCount = cosmeticCatalog.size,
+                    currentLevel = userPoints.level,
+                    currentTotalXp = userPoints.totalPoints,
+                    isApplying = isUnlockMutationRunning,
+                    onUnlockAllClick = runUnlockAll,
+                    onManageClick = { showAchievementManagerDialog = true },
+                    onManageCosmeticsClick = { showCosmeticManagerDialog = true },
+                    onEditXpClick = { showXpEditorDialog = true },
+                    onLockAllClick = { showLockAllConfirmDialog = true },
+                )
+
+                if (showAchievementManagerDialog) {
+                    AchievementUnlockManagerDialog(
+                        achievements = achievements,
+                        initialUnlockedIds = unlockedAchievementIds,
+                        isApplying = isUnlockMutationRunning,
+                        onDismiss = { showAchievementManagerDialog = false },
+                        onApplySelection = { targetIds ->
+                            if (!isUnlockMutationRunning) {
+                                isUnlockMutationRunning = true
+                                mutationScope.launch {
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            unlockController.applyAchievementSelection(
+                                                achievements = achievements,
+                                                targetUnlockedIds = targetIds,
+                                            )
+                                        }
+                                    }.onSuccess {
+                                        Toast.makeText(
+                                            context,
+                                            "Updated achievements (${targetIds.size}/${achievements.size} unlocked)",
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }.onFailure { error ->
+                                        Toast.makeText(
+                                            context,
+                                            "Update failed: ${error.message ?: "unknown error"}",
+                                            Toast.LENGTH_LONG,
+                                        ).show()
+                                    }
+                                    isUnlockMutationRunning = false
+                                    showAchievementManagerDialog = false
+                                }
+                            }
+                        },
+                        onUnlockAll = runUnlockAll,
+                        onLockAll = { showLockAllConfirmDialog = true },
+                    )
+                }
+
+                if (showCosmeticManagerDialog) {
+                    CosmeticUnlockManagerDialog(
+                        cosmetics = cosmeticCatalog,
+                        initialUnlockedIds = unlockedCosmeticIds,
+                        isApplying = isUnlockMutationRunning,
+                        onDismiss = { showCosmeticManagerDialog = false },
+                        onApplySelection = { targetIds ->
+                            if (!isUnlockMutationRunning) {
+                                isUnlockMutationRunning = true
+                                mutationScope.launch {
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            unlockController.applyCosmeticSelection(
+                                                allCosmeticIds = allCosmeticIds,
+                                                targetUnlockedIds = targetIds,
+                                                hiddenThemes = hiddenThemes,
+                                            )
+                                        }
+                                    }.onSuccess {
+                                        Toast.makeText(
+                                            context,
+                                            "Updated cosmetics (${targetIds.size}/${cosmeticCatalog.size} unlocked)",
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }.onFailure { error ->
+                                        Toast.makeText(
+                                            context,
+                                            "Cosmetics update failed: ${error.message ?: "unknown error"}",
+                                            Toast.LENGTH_LONG,
+                                        ).show()
+                                    }
+                                    isUnlockMutationRunning = false
+                                    showCosmeticManagerDialog = false
+                                }
+                            }
+                        },
+                    )
+                }
+
+                if (showXpEditorDialog) {
+                    ProfileXpEditorDialog(
+                        currentLevel = userPoints.level,
+                        currentTotalXp = userPoints.totalPoints,
+                        isApplying = isUnlockMutationRunning,
+                        calculateLevel = unlockController::levelForXp,
+                        xpForLevel = unlockController::xpForLevel,
+                        onDismiss = { showXpEditorDialog = false },
+                        onApplyTotalXp = { newXp ->
+                            if (!isUnlockMutationRunning) {
+                                isUnlockMutationRunning = true
+                                mutationScope.launch {
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            unlockController.setTotalXp(newXp)
+                                        }
+                                    }.onSuccess {
+                                        val newLevel = unlockController.levelForXp(newXp)
+                                        Toast.makeText(
+                                            context,
+                                            "Profile updated to Level $newLevel ($newXp XP)",
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }.onFailure { error ->
+                                        Toast.makeText(
+                                            context,
+                                            "XP update failed: ${error.message ?: "unknown error"}",
+                                            Toast.LENGTH_LONG,
+                                        ).show()
+                                    }
+                                    isUnlockMutationRunning = false
+                                    showXpEditorDialog = false
+                                }
+                            }
+                        },
+                    )
+                }
+
+                if (showLockAllConfirmDialog) {
+                    AlertDialog(
+                        onDismissRequest = { if (!isUnlockMutationRunning) showLockAllConfirmDialog = false },
+                        title = { Text("Lock all achievements?") },
+                        text = {
+                            Text(
+                                "This will reset all achievement progress, Treasury customizations, " +
+                                    "hidden themes, and Crystal Memorial rewards.",
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                enabled = !isUnlockMutationRunning,
+                                onClick = runLockAll,
+                            ) {
+                                Text("Lock All")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                enabled = !isUnlockMutationRunning,
+                                onClick = { showLockAllConfirmDialog = false },
+                            ) {
+                                Text("Cancel")
+                            }
+                        },
+                    )
+                }
+            },
+        )
+
+        preferences.add(
+            Preference.PreferenceItem.CustomPreference(
+                title = "Easter-Egg Launchers",
+            ) {
+                val context = LocalContext.current
+                val navigator = LocalNavigator.currentOrThrow
+                val launcherScope = rememberCoroutineScope()
+                val auroraManager = remember(context) { AuroraHeartManager.get(context.applicationContext) }
+                val latticeManager = remember(context) { LatticeProtocolManager.get(context.applicationContext) }
+                var showAuroraCodexDialog by remember { mutableStateOf(false) }
+
+                TreasuryEasterEggLaunchersCard(
+                    showCrystalLivingLab = isCrystalLivingLabAvailable(BuildConfig.DEBUG, BuildConfig.BUILD_TYPE),
+                    onAuroraRiddleClick = {
+                        auroraManager.requestAutoShowForAchievements()
+                        if (auroraManager.state.value.unlocked) {
+                            Toast.makeText(
+                                context,
+                                "Aurora quest already completed — use Codex or Finale to replay",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                    onAuroraCodexClick = { showAuroraCodexDialog = true },
+                    onAuroraFinaleClick = {
+                        val payload = auroraManager.unlockedPayload() ?: AuroraPayload.fallback()
+                        AuroraEchoBus.emitUnlocked(payload)
+                    },
+                    onLatticeBoardClick = { latticeManager.debugForceBreach() },
+                    onCrystalCollectionClick = {
+                        launcherScope.launch {
+                            withContext(Dispatchers.IO) { unlockController.prepareCrystalReplay() }
+                            navigator.openCrystalCollection()
+                        }
+                    },
+                    onCrystalCeremonyClick = {
+                        launcherScope.launch {
+                            withContext(Dispatchers.IO) { unlockController.prepareCrystalReplay() }
+                            navigator.push(CrystalMemorialScreen(replay = true))
+                        }
+                    },
+                    onCrystalLivingLabClick = { navigator.push(CrystalLivingCornerDebugScreen) },
+                )
+
+                if (showAuroraCodexDialog) {
+                    Dialog(
+                        onDismissRequest = { showAuroraCodexDialog = false },
+                        properties = DialogProperties(usePlatformDefaultWidth = false),
+                    ) {
+                        val realPayload = auroraManager.unlockedPayload()
+                        AuroraCodexScreen(
+                            firstRiddle = auroraManager.firstRiddle().display(),
+                            entries = auroraManager.codex(),
+                            payload = realPayload ?: AuroraPayload.fallback(),
+                            canReplay = true,
+                            onReplay = {
+                                showAuroraCodexDialog = false
+                                AuroraEchoBus.emitUnlocked(realPayload ?: AuroraPayload.fallback())
+                            },
+                            onClose = { showAuroraCodexDialog = false },
+                        )
+                    }
+                }
             },
         )
 
@@ -1832,6 +2193,12 @@ private fun TreasuryThemeSelector(
             rarity = AYMR.strings.treasury_exclusive_rarity_transcendent,
             tagline = AYMR.strings.treasury_tagline_nebula_tide,
             accentColor = TreasuryCyan,
+        ),
+        TreasuryExclusiveThemeSpec(
+            theme = AppTheme.NEBULA_TIDE_CLASSIC,
+            rarity = AYMR.strings.treasury_exclusive_rarity_transcendent,
+            tagline = AYMR.strings.treasury_tagline_nebula_tide,
+            accentColor = Color(0xFF46F4FF),
         ),
         TreasuryExclusiveThemeSpec(
             theme = AppTheme.EVENT_HORIZON,
@@ -3067,4 +3434,229 @@ private fun Modifier.springPress(
                 onTap = { onClick() },
             )
         }
+}
+
+@Composable
+private fun TreasuryUnlockControlsCard(
+    unlockedAchievementsCount: Int,
+    totalAchievementsCount: Int,
+    unlockedCosmeticsCount: Int,
+    totalCosmeticsCount: Int,
+    currentLevel: Int,
+    currentTotalXp: Int,
+    isApplying: Boolean,
+    onUnlockAllClick: () -> Unit,
+    onManageClick: () -> Unit,
+    onManageCosmeticsClick: () -> Unit,
+    onEditXpClick: () -> Unit,
+    onLockAllClick: () -> Unit,
+) {
+    val colors = AuroraTheme.colors
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .auroraCardStyle(colors, AURORA_SETTINGS_CARD_SHAPE, applyDarkRimLight = true),
+        shape = AURORA_SETTINGS_CARD_SHAPE,
+        colors = CardDefaults.cardColors(
+            containerColor = if (!colors.isDark && !colors.isEInk) {
+                Color.Transparent
+            } else {
+                resolveAuroraMoreCardContainerColor(colors)
+            },
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = if (colors.isEInk) {
+            BorderStroke(1.dp, resolveAuroraMoreCardBorderColor(colors))
+        } else {
+            null
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Achievement & Customization Unlocks",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = settingsTitleColor(),
+            )
+            Text(
+                text = "$unlockedAchievementsCount / $totalAchievementsCount achievements • " +
+                    "$unlockedCosmeticsCount / $totalCosmeticsCount cosmetics • Lv $currentLevel ($currentTotalXp XP)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isApplying && totalAchievementsCount > 0,
+                onClick = onUnlockAllClick,
+            ) {
+                Text(
+                    if (isApplying) {
+                        "Applying..."
+                    } else {
+                        "Unlock All Achievements & Customizations"
+                    },
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(
+                    modifier = Modifier.weight(1f),
+                    enabled = !isApplying && totalAchievementsCount > 0,
+                    onClick = onManageClick,
+                ) {
+                    Text("Achievements", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                FilledTonalButton(
+                    modifier = Modifier.weight(1f),
+                    enabled = !isApplying && totalCosmeticsCount > 0,
+                    onClick = onManageCosmeticsClick,
+                ) {
+                    Text("Cosmetics", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(
+                    modifier = Modifier.weight(1f),
+                    enabled = !isApplying,
+                    onClick = onEditXpClick,
+                ) {
+                    Text("XP / Level Editor", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(
+                    enabled = !isApplying && totalAchievementsCount > 0,
+                    onClick = onLockAllClick,
+                ) {
+                    Text("Lock All")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TreasuryEasterEggLaunchersCard(
+    showCrystalLivingLab: Boolean,
+    onAuroraRiddleClick: () -> Unit,
+    onAuroraCodexClick: () -> Unit,
+    onAuroraFinaleClick: () -> Unit,
+    onLatticeBoardClick: () -> Unit,
+    onCrystalCollectionClick: () -> Unit,
+    onCrystalCeremonyClick: () -> Unit,
+    onCrystalLivingLabClick: () -> Unit,
+) {
+    val colors = AuroraTheme.colors
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .auroraCardStyle(colors, AURORA_SETTINGS_CARD_SHAPE, applyDarkRimLight = true),
+        shape = AURORA_SETTINGS_CARD_SHAPE,
+        colors = CardDefaults.cardColors(
+            containerColor = if (!colors.isDark && !colors.isEInk) {
+                Color.Transparent
+            } else {
+                resolveAuroraMoreCardContainerColor(colors)
+            },
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = if (colors.isEInk) {
+            BorderStroke(1.dp, resolveAuroraMoreCardBorderColor(colors))
+        } else {
+            null
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Easter-Egg Launchers",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = settingsTitleColor(),
+            )
+            Text(
+                text = "Aurora Heart",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = onAuroraRiddleClick,
+                ) {
+                    Text("Riddle", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                FilledTonalButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = onAuroraCodexClick,
+                ) {
+                    Text("Codex", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                FilledTonalButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = onAuroraFinaleClick,
+                ) {
+                    Text("Finale", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Text(
+                text = "Lattice Protocol & Crystal Memorial",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = onLatticeBoardClick,
+                ) {
+                    Text("Lattice Board", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                FilledTonalButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = onCrystalCollectionClick,
+                ) {
+                    Text("Crystal Room", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = onCrystalCeremonyClick,
+                ) {
+                    Text("Crystal Ceremony", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (showCrystalLivingLab) {
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        onClick = onCrystalLivingLabClick,
+                    ) {
+                        Text("Living Lab", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
 }

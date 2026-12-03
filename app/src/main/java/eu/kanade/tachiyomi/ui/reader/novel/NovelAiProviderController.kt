@@ -249,7 +249,9 @@ internal class NovelAiProviderController(
             NovelTranslationProvider.MISTRAL -> settings.mistralApiKey
             NovelTranslationProvider.NVIDIA -> settings.nvidiaApiKey
             NovelTranslationProvider.OLLAMA_CLOUD -> settings.ollamaCloudApiKey
+            NovelTranslationProvider.GOOGLE -> ""
         }
+        if (provider == NovelTranslationProvider.GOOGLE) return CredentialSecret("")
         return if (settings.translationSourceId == null && direct.isNotBlank()) {
             CredentialSecret(direct)
         } else {
@@ -479,6 +481,7 @@ internal class NovelAiProviderController(
                 )
                 NovelTranslationProvider.GEMINI,
                 NovelTranslationProvider.GEMINI_PRIVATE,
+                NovelTranslationProvider.GOOGLE,
                 -> it
             }
         }

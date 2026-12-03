@@ -168,8 +168,10 @@ class HosterLoader {
         ): Video? {
             val resolvedVideo = if (source is AnimeHttpSource && !video.initialized) {
                 try {
-                    withTimeout(timeoutMs) {
-                        source.resolveVideo(video)
+                    withContext(Dispatchers.IO) {
+                        withTimeout(timeoutMs) {
+                            source.resolveVideo(video)
+                        }
                     }
                 } catch (_: TimeoutCancellationException) {
                     logcat(LogPriority.WARN) {

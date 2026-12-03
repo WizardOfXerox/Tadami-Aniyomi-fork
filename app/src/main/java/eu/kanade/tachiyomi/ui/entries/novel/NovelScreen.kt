@@ -556,6 +556,7 @@ class NovelScreen(
                 }
                 screenModel.setUnreadFilter(next)
             },
+            onChapterSearchQueryChanged = screenModel::updateChapterSearchQuery,
             scanlatorChapterCounts = successState.scanlatorChapterCounts,
             selectedScanlator = successState.selectedScanlator,
             onScanlatorSelected = screenModel::selectScanlator,
@@ -986,7 +987,7 @@ class NovelScreen(
                     chapters = successState.processedChapters,
                     selectedChapterIds = successState.selectedChapterIds,
                     downloadedChapterIds = successState.downloadedChapterIds,
-                    onStartBatch = { scope, limit, rangeStart, rangeEnd, forceRetranslate ->
+                    onStartBatch = { scope, limit, rangeStart, rangeEnd, forceRetranslate, useGoogleTranslate ->
                         screenModel.enqueueTranslationBatch(
                             anchorChapterId = dialog.anchorChapterId,
                             scope = scope,
@@ -994,6 +995,7 @@ class NovelScreen(
                             rangeStart = rangeStart,
                             rangeEnd = rangeEnd,
                             forceRetranslate = forceRetranslate,
+                            useGoogleTranslate = useGoogleTranslate,
                         )
                     },
                 )

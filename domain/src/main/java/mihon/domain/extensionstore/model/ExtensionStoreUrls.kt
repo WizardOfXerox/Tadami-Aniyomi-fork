@@ -58,6 +58,31 @@ fun String.collapseDuplicateExtensionStoreSuffix(): String {
     return if (fileName.isBlank()) base else "$base/$fileName"
 }
 
+private val GITHUB_WEB_FILE_URL_REGEX = Regex(
+    pattern = """^https?://github\.com/([^/]+)/([^/]+)/(?:blob|raw)/(.+)$""",
+    option = RegexOption.IGNORE_CASE,
+)
+
+/**
+ * Normalizes user-pasted extension repo URLs: trims leading/trailing whitespace, newlines,
+ * markdown wrappers, and translates GitHub web `blob`/`raw` links to `raw.githubusercontent.com`.
+ */
+fun String.normalizeExtensionRepoInputUrl(): String {
+    var cleaned = trim()
+        .trim('<', '>', '"', '\'')
+        .replace(Regex("[\\r\\n\\t]+"), "")
+        .trim()
+    if (cleaned.startsWith("github.com/", ignoreCase = true)) {
+        cleaned = "https://$cleaned"
+    }
+    val githubMatch = GITHUB_WEB_FILE_URL_REGEX.matchEntire(cleaned)
+    if (githubMatch != null) {
+        val (owner, repo, rest) = githubMatch.destructured
+        cleaned = "https://raw.githubusercontent.com/$owner/$repo/$rest"
+    }
+    return cleaned
+}
+
 /**
  * Best-effort human-readable label for a repo/store url or a plain store name.
  *

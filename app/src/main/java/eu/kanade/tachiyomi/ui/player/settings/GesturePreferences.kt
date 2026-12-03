@@ -34,6 +34,17 @@ class GesturePreferences(
     fun longPressGesture() = preferenceStore.getEnum("pref_long_press_gesture", LongPressGesture.Screenshot)
 
     /**
+     * Enables horizontal sliding during the long-press speed gesture to change presets dynamically.
+     * When disabled, holding applies [longPressHoldSpeed] without changing on finger movement.
+     */
+    fun dynamicSpeedGesture() = preferenceStore.getBoolean("pref_dynamic_speed_gesture", true)
+
+    /**
+     * Fixed playback speed multiplier applied on long press when [dynamicSpeedGesture] is off.
+     */
+    fun longPressHoldSpeed() = preferenceStore.getFloat("pref_long_press_hold_speed", 2.0f)
+
+    /**
      * Hold-to-speed mode for the long-press speed gesture: releasing restores the speed the
      * player had before the gesture, even after sliding to a preset. Off keeps the slid-to
      * speed (slide-to-set).

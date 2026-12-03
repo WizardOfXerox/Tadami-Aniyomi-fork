@@ -35,6 +35,7 @@ import eu.kanade.tachiyomi.ui.entries.novel.TranslationBatchScope
 import eu.kanade.tachiyomi.ui.entries.novel.resolveTranslationBatchChapterIds
 import tachiyomi.domain.items.novelchapter.model.NovelChapter
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
 
 @Composable
@@ -45,13 +46,14 @@ internal fun NovelTranslationBatchSheet(
     chapters: List<NovelChapter>,
     selectedChapterIds: Set<Long>,
     downloadedChapterIds: Set<Long>,
-    onStartBatch: (TranslationBatchScope, Int, Int, Int, Boolean) -> Unit,
+    onStartBatch: (TranslationBatchScope, Int, Int, Int, Boolean, Boolean) -> Unit,
 ) {
     var selectedScope by remember { mutableStateOf(TranslationBatchScope.SELECTED) }
     var customCount by remember { mutableStateOf("10") }
     var rangeStart by remember { mutableStateOf("1") }
     var rangeEnd by remember { mutableStateOf("10") }
     var forceRetranslate by remember { mutableStateOf(false) }
+    var useGoogleTranslate by remember { mutableStateOf(false) }
 
     val effectiveSelectedChapterIds = remember(selectedChapterIds, anchorChapterId) {
         selectedChapterIds.ifEmpty { setOf(anchorChapterId) }
@@ -112,6 +114,28 @@ internal fun NovelTranslationBatchSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = aurora.textSecondary,
                 )
+            }
+
+            AuroraGlassSection(title = stringResource(AYMR.strings.novel_batch_engine)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AiTranslatorChoiceChip(
+                        text = stringResource(AYMR.strings.novel_batch_engine_ai),
+                        selected = !useGoogleTranslate,
+                        onClick = { useGoogleTranslate = false },
+                        modifier = Modifier.weight(1f),
+                    )
+                    AiTranslatorChoiceChip(
+                        text = stringResource(AYMR.strings.novel_batch_engine_google),
+                        selected = useGoogleTranslate,
+                        onClick = { useGoogleTranslate = true },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
 
             AuroraGlassSection(title = stringResource(MR.strings.novel_batch_mode)) {
@@ -213,6 +237,7 @@ internal fun NovelTranslationBatchSheet(
                             resolvedRangeStart,
                             resolvedRangeEnd,
                             forceRetranslate,
+                            useGoogleTranslate,
                         )
                     },
                     enabled = previewChapterIds.isNotEmpty(),

@@ -203,6 +203,7 @@ class MangaScreen(
                 }
                 screenModel.setUnreadFilter(next)
             },
+            onChapterSearchQueryChanged = screenModel::updateChapterSearchQuery,
             showScanlatorSelector = showScanlatorSelector,
             scanlatorChapterCounts = successState.scanlatorChapterCounts,
             selectedScanlator = successState.selectedScanlator,

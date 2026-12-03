@@ -12,6 +12,7 @@ import eu.kanade.tachiyomi.ui.player.controls.components.sheets.HosterState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.items.episode.model.Episode
 import tachiyomi.source.local.entries.anime.LocalAnimeSource
@@ -32,9 +33,9 @@ class EpisodeLoader {
          * @param anime the anime of the episode.
          * @param source the source of the anime.
          */
-        suspend fun getHosters(episode: Episode, anime: Anime, source: AnimeSource): List<Hoster> {
+        suspend fun getHosters(episode: Episode, anime: Anime, source: AnimeSource): List<Hoster> = withIOContext {
             val isDownloaded = isDownload(episode, anime)
-            return when {
+            when {
                 isDownloaded -> getHostersOnDownloaded(episode, anime, source)
                 source is AnimeHttpSource -> getHostersOnHttp(episode, source)
                 source is LocalAnimeSource -> getHostersOnLocal(episode)
@@ -247,42 +248,44 @@ class EpisodeLoader {
                 )
             }
 
-            return try {
-                val videos = withTimeout(timeoutMs) {
-                    getVideos(source, hoster)
-                }
-                HosterState.Ready(
-                    name = hoster.hosterName,
-                    videoList = videos,
-                    videoState = List(videos.size) { Video.State.QUEUE },
-                    playerId = hoster.playerId,
-                    playerLabel = hoster.playerLabel,
-                    dubbingId = hoster.dubbingId,
-                    dubbingLabel = hoster.dubbingLabel,
-                    sortOrder = hoster.sortOrder,
-                )
-            } catch (_: TimeoutCancellationException) {
-                HosterState.Error(
-                    name = hoster.hosterName,
-                    playerId = hoster.playerId,
-                    playerLabel = hoster.playerLabel,
-                    dubbingId = hoster.dubbingId,
-                    dubbingLabel = hoster.dubbingLabel,
-                    sortOrder = hoster.sortOrder,
-                )
-            } catch (e: Throwable) {
-                if (e is CancellationException) {
-                    throw e
-                }
+            return withIOContext {
+                try {
+                    val videos = withTimeout(timeoutMs) {
+                        getVideos(source, hoster)
+                    }
+                    HosterState.Ready(
+                        name = hoster.hosterName,
+                        videoList = videos,
+                        videoState = List(videos.size) { Video.State.QUEUE },
+                        playerId = hoster.playerId,
+                        playerLabel = hoster.playerLabel,
+                        dubbingId = hoster.dubbingId,
+                        dubbingLabel = hoster.dubbingLabel,
+                        sortOrder = hoster.sortOrder,
+                    )
+                } catch (_: TimeoutCancellationException) {
+                    HosterState.Error(
+                        name = hoster.hosterName,
+                        playerId = hoster.playerId,
+                        playerLabel = hoster.playerLabel,
+                        dubbingId = hoster.dubbingId,
+                        dubbingLabel = hoster.dubbingLabel,
+                        sortOrder = hoster.sortOrder,
+                    )
+                } catch (e: Throwable) {
+                    if (e is CancellationException) {
+                        throw e
+                    }
 
-                HosterState.Error(
-                    name = hoster.hosterName,
-                    playerId = hoster.playerId,
-                    playerLabel = hoster.playerLabel,
-                    dubbingId = hoster.dubbingId,
-                    dubbingLabel = hoster.dubbingLabel,
-                    sortOrder = hoster.sortOrder,
-                )
+                    HosterState.Error(
+                        name = hoster.hosterName,
+                        playerId = hoster.playerId,
+                        playerLabel = hoster.playerLabel,
+                        dubbingId = hoster.dubbingId,
+                        dubbingLabel = hoster.dubbingLabel,
+                        sortOrder = hoster.sortOrder,
+                    )
+                }
             }
         }
     }

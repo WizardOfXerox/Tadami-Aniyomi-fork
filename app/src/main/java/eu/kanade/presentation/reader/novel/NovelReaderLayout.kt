@@ -177,12 +177,22 @@ internal fun rememberNovelHorizontalSafeInsets(
 
 internal const val AUTO_SCROLL_COOLDOWN_MS = 2000L
 internal const val AUTO_SCROLL_SPEED_FACTOR_DELTA = 0.02f
+internal const val MIN_NOVEL_AUTO_SCROLL_SPEED = 1
+internal const val MAX_NOVEL_AUTO_SCROLL_SPEED = 200
 private const val MAX_INLINE_IMAGE_PRECEDING_TEXT_CHARS = 180
 
 internal fun intervalToAutoScrollSpeed(intervalSeconds: Int): Int {
     val clamped = intervalSeconds.coerceIn(1, 60)
     val normalized = (60 - clamped).toFloat() / 59f
     return (1f + normalized * 99f).roundToInt().coerceIn(1, 100)
+}
+
+internal fun resolveNovelAutoScrollSpeed(storedSpeed: Int, intervalSeconds: Int): Int {
+    return if (storedSpeed in MIN_NOVEL_AUTO_SCROLL_SPEED..MAX_NOVEL_AUTO_SCROLL_SPEED) {
+        storedSpeed
+    } else {
+        intervalToAutoScrollSpeed(intervalSeconds)
+    }
 }
 
 internal fun autoScrollSpeedToInterval(speed: Int): Int {
@@ -192,8 +202,12 @@ internal fun autoScrollSpeedToInterval(speed: Int): Int {
 }
 
 internal fun autoScrollPageDelayMs(speed: Int): Long {
-    val clamped = speed.coerceIn(1, 100)
-    return (10_000 - (clamped - 1) * 80).toLong().coerceIn(2_000L, 10_000L)
+    val clamped = speed.coerceIn(MIN_NOVEL_AUTO_SCROLL_SPEED, MAX_NOVEL_AUTO_SCROLL_SPEED)
+    return if (clamped <= 100) {
+        (10_000 - (clamped - 1) * 80).toLong().coerceIn(2_000L, 10_000L)
+    } else {
+        (2_000 - (clamped - 100) * 15).toLong().coerceIn(500L, 2_000L)
+    }
 }
 
 internal fun autoScrollPageDelayMsForCharacterCount(
@@ -250,8 +264,12 @@ internal fun richPageReaderCharacterCount(
 }
 
 internal fun autoScrollScrollStepPx(speed: Int): Float {
-    val clamped = speed.coerceIn(1, 100)
-    return 0.5f + (clamped - 1) * (4.5f / 99f)
+    val clamped = speed.coerceIn(MIN_NOVEL_AUTO_SCROLL_SPEED, MAX_NOVEL_AUTO_SCROLL_SPEED)
+    return if (clamped <= 100) {
+        0.5f + (clamped - 1) * (4.5f / 99f)
+    } else {
+        5.0f + (clamped - 100) * (5.0f / 100f)
+    }
 }
 
 internal fun autoScrollPixelsPerSecond(speed: Int): Float {

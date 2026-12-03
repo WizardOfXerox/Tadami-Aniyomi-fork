@@ -84,8 +84,24 @@ internal fun isThemePreviewUnlocked(
 }
 
 internal fun themeUnlockableIds(theme: AppTheme): Set<String> {
-    return setOf(
-        "theme_${theme.name}",
-        "theme_${theme.name.lowercase()}",
-    )
+    return buildSet {
+        add("theme_${theme.name}")
+        add("theme_${theme.name.lowercase()}")
+        if (theme == AppTheme.NEBULA_TIDE_CLASSIC) {
+            add("theme_${AppTheme.NEBULA_TIDE.name}")
+            add("theme_${AppTheme.NEBULA_TIDE.name.lowercase()}")
+        }
+    }
+}
+
+internal val extraNavbarUnlockables = setOf(
+    "special_navbar_aurora_celestial",
+    "special_navbar_lattice_circuit",
+)
+
+internal fun allKnownCustomizationUnlockableIds(): Set<String> {
+    return previewAuraUnlockables +
+        previewPresetUnlockables +
+        extraNavbarUnlockables +
+        tachiyomi.domain.easteregg.crystal.CrystalMemorialIds.REWARDS
 }

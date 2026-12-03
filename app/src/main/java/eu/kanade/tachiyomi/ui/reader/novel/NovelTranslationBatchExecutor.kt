@@ -66,6 +66,10 @@ internal class NovelTranslationBatchExecutor(
     private val mistralTranslationService: MistralTranslationService,
     private val nvidiaTranslationService: NvidiaTranslationService,
     private val ollamaCloudTranslationService: OllamaCloudTranslationService,
+    private val googleTranslationService: eu.kanade.tachiyomi.ui.reader.novel.translation.GoogleTranslationService =
+        eu.kanade.tachiyomi.ui.reader.novel.translation.GoogleTranslationService(
+            client = Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>().client,
+        ),
     private val translationQueueManager: TranslationQueueManager = Injekt.get(),
     private val resolveCredential: suspend (NovelTranslationProvider, Long?) -> CredentialSecret? =
         { provider, sourceId -> TranslationProfileServices.legacyCredentials.resolveLegacyOrNull(provider, sourceId) },
@@ -252,6 +256,17 @@ internal class NovelTranslationBatchExecutor(
         if (settings.connectionProfile != null && settings.translationProfile != null) {
             val snapshot = settings.toTranslationQueueProfileSnapshot().freezeForProbe()
             return TranslationProfileServices.probeTranslation(snapshot, segments)
+        }
+        if (settings.translationProvider == NovelTranslationProvider.GOOGLE) {
+            val response = googleTranslationService.translateBatch(
+                texts = segments,
+                params = eu.kanade.tachiyomi.ui.reader.novel.translation.GoogleTranslationParams(
+                    sourceLang = settings.geminiSourceLang,
+                    targetLang = settings.geminiTargetLang,
+                ),
+                onLog = onLog,
+            )
+            return segments.indices.map { idx -> response.translatedByIndex[idx] }
         }
         val credential = resolveCredential(settings.translationProvider, settings.translationSourceId)
         try {

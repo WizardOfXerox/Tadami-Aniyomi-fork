@@ -36,6 +36,7 @@ import tachiyomi.domain.translation.profile.ProfileAssignmentScope
 import tachiyomi.domain.translation.profile.ProfileCatalog
 import tachiyomi.domain.translation.profile.TranslationLanguages
 import tachiyomi.domain.translation.profile.TranslationProfile
+import uy.kohesive.injekt.api.get
 
 class NovelReaderAiSubtitleTranslationClient(
     private val preferences: NovelReaderPreferences,
@@ -102,6 +103,7 @@ class NovelReaderAiSubtitleTranslationClient(
                 NovelTranslationProvider.OLLAMA_CLOUD ->
                     preferences.ollamaCloudModel().get() to
                         normalizeOllamaCloudBaseUrl(preferences.ollamaCloudBaseUrl().get())
+                NovelTranslationProvider.GOOGLE -> "google-translate" to "https://translate.googleapis.com"
             }
             val temperature = preferences.geminiTemperature().get()
             val topP = preferences.geminiTopP().get()
@@ -159,6 +161,23 @@ class NovelReaderAiSubtitleTranslationClient(
             profileTranslator(snapshot, sourceTexts)
         } else {
             val provider = preferences.translationProvider().get()
+            if (provider == NovelTranslationProvider.GOOGLE) {
+                val googleService = eu.kanade.tachiyomi.ui.reader.novel.translation.GoogleTranslationService(
+                    client = uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.network.NetworkHelper>().client,
+                )
+                val googleResp = googleService.translateBatch(
+                    texts = sourceTexts,
+                    params = eu.kanade.tachiyomi.ui.reader.novel.translation.GoogleTranslationParams(
+                        sourceLang = sourceLanguage.ifBlank { preferences.geminiSourceLang().get() },
+                        targetLang = targetLanguage.ifBlank { preferences.geminiTargetLang().get() },
+                    ),
+                )
+                return segments.mapIndexedNotNull { position, seg ->
+                    val safe = googleResp.translatedByIndex[position]?.takeIf { it.isNotBlank() }
+                        ?: return@mapIndexedNotNull null
+                    "<s i=\"${seg.index}\">${escapeXmlText(safe)}</s>"
+                }.joinToString("\n")
+            }
             val apiKey = resolveApiKey(provider)
             if (apiKey.isBlank()) {
                 throw IllegalStateException("AI subtitle translation API key is not configured")
@@ -173,6 +192,7 @@ class NovelReaderAiSubtitleTranslationClient(
                 NovelTranslationProvider.MISTRAL -> preferences.mistralModel().get()
                 NovelTranslationProvider.NVIDIA -> preferences.nvidiaModel().get()
                 NovelTranslationProvider.OLLAMA_CLOUD -> preferences.ollamaCloudModel().get()
+                NovelTranslationProvider.GOOGLE -> "google-translate"
             }
             val normalizedReasoning = normalizeTranslationReasoningEffort(provider, modelId, rawReasoning).orEmpty()
             val resolvedSource = sourceLanguage.ifBlank { preferences.geminiSourceLang().get() }
@@ -282,6 +302,8 @@ class NovelReaderAiSubtitleTranslationClient(
                         reasoningEffort = normalizedReasoning,
                     ),
                 )
+
+                NovelTranslationProvider.GOOGLE -> null
             }
         } ?: throw IllegalStateException("AI subtitle translation failed or provider is not configured")
 
@@ -302,6 +324,7 @@ class NovelReaderAiSubtitleTranslationClient(
             NovelTranslationProvider.MISTRAL -> preferences.mistralApiKey().get()
             NovelTranslationProvider.NVIDIA -> preferences.nvidiaApiKey().get()
             NovelTranslationProvider.OLLAMA_CLOUD -> preferences.ollamaCloudApiKey().get()
+            NovelTranslationProvider.GOOGLE -> ""
         }
     }
 

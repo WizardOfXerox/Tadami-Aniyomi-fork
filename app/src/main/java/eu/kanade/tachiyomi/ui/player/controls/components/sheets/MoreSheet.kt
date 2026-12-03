@@ -56,6 +56,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
@@ -86,6 +87,7 @@ import eu.kanade.tachiyomi.ui.player.Decoder
 import eu.kanade.tachiyomi.ui.player.DecoderPreset
 import eu.kanade.tachiyomi.ui.player.LongPressGesture
 import eu.kanade.tachiyomi.ui.player.VideoAspect
+import eu.kanade.tachiyomi.ui.player.controls.LONG_PRESS_FIXED_SPEED_PRESETS
 import eu.kanade.tachiyomi.ui.player.execute
 import eu.kanade.tachiyomi.ui.player.executeLongPress
 import eu.kanade.tachiyomi.ui.player.formatVideoZoomPercent
@@ -164,6 +166,8 @@ fun MoreSheet(
     var isSleepTimerDialogShown by remember { mutableStateOf(false) }
     val statisticsPage by advancedPreferences.playerStatisticsPage().collectAsState()
     val longPressGesture by gesturePreferences.longPressGesture().collectAsState()
+    val dynamicSpeedGesture by gesturePreferences.dynamicSpeedGesture().collectAsState()
+    val longPressHoldSpeed by gesturePreferences.longPressHoldSpeed().collectAsState()
     val audioChannels by audioPreferences.audioChannels().collectAsState()
     val audioNormalization by audioPreferences.audioNormalization().collectAsState()
 
@@ -609,6 +613,48 @@ fun MoreSheet(
                                         onClick = { gesturePreferences.longPressGesture().set(gesture) },
                                         label = { Text(text = stringResource(gesture.stringRes)) },
                                     )
+                                }
+                            }
+
+                            if (longPressGesture == LongPressGesture.PlaybackSpeed) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = stringResource(AYMR.strings.player_dynamic_speed_gesture),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Switch(
+                                        checked = dynamicSpeedGesture,
+                                        onCheckedChange = {
+                                            gesturePreferences.dynamicSpeedGesture().set(it)
+                                        },
+                                    )
+                                }
+                                if (!dynamicSpeedGesture) {
+                                    SectionLabel(stringResource(AYMR.strings.player_long_press_hold_speed))
+                                    FlowRow(
+                                        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                                        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                                    ) {
+                                        LONG_PRESS_FIXED_SPEED_PRESETS.forEach { preset ->
+                                            val label = if (preset % 1f == 0f) {
+                                                "${preset.toInt()}x"
+                                            } else {
+                                                "${preset}x"
+                                            }
+                                            FilterChip(
+                                                selected = longPressHoldSpeed == preset,
+                                                onClick = {
+                                                    gesturePreferences.longPressHoldSpeed().set(preset)
+                                                },
+                                                label = { Text(text = label) },
+                                            )
+                                        }
+                                    }
                                 }
                             }
 

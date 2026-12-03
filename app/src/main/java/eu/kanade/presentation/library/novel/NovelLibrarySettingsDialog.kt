@@ -313,6 +313,18 @@ private fun ColumnScope.DisplayPage(
         )
     }
 
+    val titleMaxLinesPref = remember(libraryPreferences) { libraryPreferences.titleMaxLines() }
+    val titleMaxLines by titleMaxLinesPref.collectAsStateWithLifecycle()
+    val clampedTitleMaxLines = titleMaxLines.coerceIn(1, 4)
+    SliderItem(
+        value = clampedTitleMaxLines,
+        valueRange = 1..4,
+        label = stringResource(AYMR.strings.pref_library_title_max_lines),
+        valueText = clampedTitleMaxLines.toString(),
+        onChange = titleMaxLinesPref::set,
+        pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    )
+
     AuroraHeadingItem(MR.strings.overlay_header)
     AuroraCheckboxItem(
         label = stringResource(MR.strings.action_display_download_badge),

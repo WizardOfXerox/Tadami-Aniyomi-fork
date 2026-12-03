@@ -25,15 +25,21 @@ import tachiyomi.presentation.core.theme.header
 @Composable
 fun CollapsibleBox(
     heading: String,
+    forceExpanded: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val isExpanded = forceExpanded ?: expanded
 
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable { expanded = !expanded }
+                .clickable {
+                    if (forceExpanded == null) {
+                        expanded = !expanded
+                    }
+                }
                 .padding(horizontal = 24.dp, vertical = 12.dp),
         ) {
             Text(
@@ -44,12 +50,12 @@ fun CollapsibleBox(
             Spacer(modifier = Modifier.weight(1f))
 
             Icon(
-                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                 contentDescription = null,
             )
         }
 
-        AnimatedVisibility(visible = expanded) {
+        AnimatedVisibility(visible = isExpanded) {
             content()
         }
     }
