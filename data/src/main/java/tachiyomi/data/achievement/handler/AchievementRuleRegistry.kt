@@ -151,6 +151,11 @@ class AchievementRuleRegistry(
             FeatureBasedRule("settings_explorer"),
             FeatureBasedRule("stats_viewer"),
             FeatureBasedRule("theme_changer"),
+            FeatureBasedRule("theme_collector_pro"),
+            FeatureBasedRule("treasury_stylist"),
+            FeatureBasedRule("treasury_architect"),
+            FeatureBasedRule("treasury_connoisseur"),
+            FeatureBasedRule("profile_showcase_star"),
             FeatureBasedRule("persistent_clicker"),
             FeatureBasedRule("secret_hall_unlocked"),
 

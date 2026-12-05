@@ -65,5 +65,16 @@ internal fun resolveNovelLibraryAuroraDisplaySpec(
             gridHorizontalSpacingDp = 8,
             gridVerticalSpacingDp = 12,
         )
+        LibraryDisplayMode.StaggeredGrid -> NovelLibraryAuroraDisplaySpec(
+            isList = false,
+            fixedColumns = columns.takeIf { it > 0 },
+            adaptiveMinCellDp = (auroraAdaptiveSpec?.compactGridAdaptiveMinCellDp ?: 140).takeIf { columns <= 0 },
+            showMetadata = true,
+            useCompactGridEntryStyle = false,
+            gridCardAspectRatio = 0.68f,
+            gridCoverHeightFraction = 1f,
+            gridHorizontalSpacingDp = 8,
+            gridVerticalSpacingDp = 10,
+        )
     }
 }

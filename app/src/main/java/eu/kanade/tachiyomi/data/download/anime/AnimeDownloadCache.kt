@@ -111,7 +111,7 @@ class AnimeDownloadCache(
         .stateIn(scope, SharingStarted.WhileSubscribed(), false)
 
     private val diskCacheFile: File
-        get() = File(context.cacheDir, "dl_anime_index_cache_v3")
+        get() = File(context.cacheDir, "dl_anime_index_cache_v4")
 
     private val rootDownloadsDirMutex = Mutex()
     private val diskCacheMutex = Mutex()
@@ -427,13 +427,11 @@ class AnimeDownloadCache(
                                             when {
                                                 // Ignore incomplete downloads
                                                 it.name?.endsWith(AnimeDownloader.TMP_DIR_SUFFIX) == true -> null
-                                                // Folder of videos
-                                                it.isDirectory -> it.name
-                                                // MP4 files
-                                                it.isFile && it.extension == "mp4" -> it.nameWithoutExtension
-                                                // MKV files
-                                                it.isFile && it.extension == "mkv" -> it.nameWithoutExtension
-                                                // Anything else is irrelevant
+                                                // Folder of videos (must contain at least one playable non-empty video)
+                                                it.isDirectory && ExternalDownloadVideoLocator.hasPlayableVideo(it) -> it.name
+                                                // Playable video files (mp4, mkv, webm, etc.)
+                                                it.isFile && ExternalDownloadVideoLocator.isPlayableVideo(it) -> it.nameWithoutExtension
+                                                // Anything else (including empty .nomedia ghost dirs) is irrelevant
                                                 else -> null
                                             }
                                         }

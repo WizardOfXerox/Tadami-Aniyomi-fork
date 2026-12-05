@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Public
@@ -121,6 +122,7 @@ fun ReaderAppBars(
     cropEnabled: Boolean,
     onClickCropBorder: () -> Unit,
     onClickChapterList: () -> Unit,
+    onClickPagePreviewGrid: (() -> Unit)? = null,
     onClickSettings: () -> Unit,
 
     bottomBarPosition: ReaderPreferences.BottomBarPosition = ReaderPreferences.BottomBarPosition.BOTTOM,
@@ -233,6 +235,15 @@ fun ReaderAppBars(
                                                             null
                                                         },
                                                         onClick = translateAction,
+                                                    ),
+                                                )
+                                            }
+                                            onClickPagePreviewGrid?.let { gridAction ->
+                                                add(
+                                                    AppBar.Action(
+                                                        title = stringResource(AYMR.strings.reader_page_preview_grid),
+                                                        icon = Icons.Outlined.GridView,
+                                                        onClick = gridAction,
                                                     ),
                                                 )
                                             }
@@ -379,6 +390,16 @@ fun ReaderAppBars(
                         .displayCutoutPadding(),
                     verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
                 ) {
+                    if (totalPages > 1 && loadScrubPreview != null) {
+                        eu.kanade.presentation.reader.ReaderChapterFilmstrip(
+                            totalPages = totalPages,
+                            currentPage = currentPage,
+                            isRtl = isRtl,
+                            backgroundColor = backgroundColor,
+                            loadPreview = loadScrubPreview,
+                            onPageSelected = onPageIndexChange,
+                        )
+                    }
                     if (showNavigator && bottomBarPosition == ReaderPreferences.BottomBarPosition.BOTTOM) {
                         ChapterNavigator(
                             isRtl = isRtl,

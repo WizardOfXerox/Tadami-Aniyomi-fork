@@ -127,8 +127,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tachiyomi.data.achievement.UnlockableManager
 import tachiyomi.data.achievement.UserProfileManager
+import tachiyomi.data.achievement.handler.AchievementHandler
 import tachiyomi.data.achievement.handler.PointsManager
 import tachiyomi.domain.achievement.model.Achievement
+import tachiyomi.domain.achievement.model.AchievementEvent
 import tachiyomi.domain.achievement.model.UserPoints
 import tachiyomi.domain.easteregg.crystal.CrystalMemorialIds
 import tachiyomi.domain.easteregg.crystal.CrystalMemorialRepository
@@ -282,6 +284,24 @@ object SettingsTreasuryScreen : SearchableSettings {
                 accentColor = Color(0xFFFFE08A),
                 isActive = { profileTitleKey == "title_rank_4" },
                 onApply = { userProfilePreferences.profileTitle().set("title_rank_4") },
+                onDeactivate = { userProfilePreferences.profileTitle().set("none") },
+            ),
+            TreasuryPreset(
+                unlockableId = "title_treasury_curator",
+                title = stringResource(AYMR.strings.treasury_title_treasury_curator_title),
+                description = stringResource(AYMR.strings.treasury_title_treasury_curator_desc),
+                accentColor = Color(0xFF38BDF8),
+                isActive = { profileTitleKey == "title_treasury_curator" },
+                onApply = { userProfilePreferences.profileTitle().set("title_treasury_curator") },
+                onDeactivate = { userProfilePreferences.profileTitle().set("none") },
+            ),
+            TreasuryPreset(
+                unlockableId = "title_mythic_collector",
+                title = stringResource(AYMR.strings.treasury_title_mythic_collector_title),
+                description = stringResource(AYMR.strings.treasury_title_mythic_collector_desc),
+                accentColor = Color(0xFFFF69B4),
+                isActive = { profileTitleKey == "title_mythic_collector" },
+                onApply = { userProfilePreferences.profileTitle().set("title_mythic_collector") },
                 onDeactivate = { userProfilePreferences.profileTitle().set("none") },
             ),
         )
@@ -472,6 +492,24 @@ object SettingsTreasuryScreen : SearchableSettings {
                 onApply = { userProfilePreferences.avatarFrameStyle().set("ascendant") },
                 onDeactivate = { userProfilePreferences.avatarFrameStyle().set("none") },
             ),
+            TreasuryPreset(
+                unlockableId = "avatar_frame_aurora_prism",
+                title = stringResource(AYMR.strings.treasury_frame_aurora_prism_title),
+                description = stringResource(AYMR.strings.treasury_frame_aurora_prism_desc),
+                accentColor = Color(0xFF38BDF8),
+                isActive = { avatarFrameStyleKey == "aurora_prism" },
+                onApply = { userProfilePreferences.avatarFrameStyle().set("aurora_prism") },
+                onDeactivate = { userProfilePreferences.avatarFrameStyle().set("none") },
+            ),
+            TreasuryPreset(
+                unlockableId = "avatar_frame_celestial_gold",
+                title = stringResource(AYMR.strings.treasury_frame_celestial_gold_title),
+                description = stringResource(AYMR.strings.treasury_frame_celestial_gold_desc),
+                accentColor = Color(0xFFFFD36E),
+                isActive = { avatarFrameStyleKey == "celestial_gold" },
+                onApply = { userProfilePreferences.avatarFrameStyle().set("celestial_gold") },
+                onDeactivate = { userProfilePreferences.avatarFrameStyle().set("none") },
+            ),
         )
 
         val homePresets = listOf(
@@ -551,6 +589,15 @@ object SettingsTreasuryScreen : SearchableSettings {
                 accentColor = Color(0xFFFFE08A),
                 isActive = { homeBadgeStyleKey == "ascendant" },
                 onApply = { userProfilePreferences.homeBadgeStyle().set("ascendant") },
+                onDeactivate = { userProfilePreferences.homeBadgeStyle().set("none") },
+            ),
+            TreasuryPreset(
+                unlockableId = "home_badge_prism",
+                title = stringResource(AYMR.strings.treasury_badge_prism_title),
+                description = stringResource(AYMR.strings.treasury_badge_prism_desc),
+                accentColor = Color(0xFF38BDF8),
+                isActive = { homeBadgeStyleKey == "prism" },
+                onApply = { userProfilePreferences.homeBadgeStyle().set("prism") },
                 onDeactivate = { userProfilePreferences.homeBadgeStyle().set("none") },
             ),
         )
@@ -639,6 +686,15 @@ object SettingsTreasuryScreen : SearchableSettings {
                 accentColor = Color(0xFF6C7CE0),
                 isActive = { specialBackgroundStyleKey == "ink_water" },
                 onApply = { uiPreferences.specialBackgroundStyle().set("ink_water") },
+                onDeactivate = { uiPreferences.specialBackgroundStyle().set("none") },
+            ),
+            TreasuryPreset(
+                unlockableId = "special_background_aurora_veil",
+                title = stringResource(AYMR.strings.treasury_bg_aurora_veil_title),
+                description = stringResource(AYMR.strings.treasury_bg_aurora_veil_desc),
+                accentColor = Color(0xFF38BDF8),
+                isActive = { specialBackgroundStyleKey == "aurora_veil" },
+                onApply = { uiPreferences.specialBackgroundStyle().set("aurora_veil") },
                 onDeactivate = { uiPreferences.specialBackgroundStyle().set("none") },
             ),
         )
@@ -2562,6 +2618,7 @@ private fun TreasuryAuraSelector(
 ) {
     val enabledAuras by uiPreferences.enabledAuras().collectAsStateWithLifecycle()
     val auraPalettes = remember { allAuraPalettes() }
+    val achievementHandler = remember { Injekt.get<AchievementHandler>() }
     val context = LocalContext.current
 
     TreasurySectionStage(
@@ -2601,6 +2658,9 @@ private fun TreasuryAuraSelector(
                                 setOf(aura.id)
                             },
                         )
+                        if (!isEnabled) {
+                            achievementHandler.trackFeatureUsed(AchievementEvent.Feature.TREASURY_CUSTOMIZE)
+                        }
                     },
                 )
             }
@@ -2958,6 +3018,7 @@ private fun TreasuryToggleSelector(
                             preset.onDeactivate()
                         } else {
                             preset.onApply()
+                            Injekt.get<AchievementHandler>().trackFeatureUsed(AchievementEvent.Feature.TREASURY_CUSTOMIZE)
                         }
                     },
                 )
@@ -3355,6 +3416,8 @@ private fun getRewardIconResourceId(rewardId: String, context: android.content.C
         "title_closer" -> "ic_reward_badge_finisher"
         "title_deep_reader" -> "ic_reward_badge_immersion"
         "title_rank_4" -> "ic_reward_nickname_rank_sigils"
+        "title_treasury_curator" -> "ic_reward_nickname_rank_sigils"
+        "title_mythic_collector" -> "ic_reward_badge_ascendant"
         "profile_nickname_effect_aurora_crown" -> "ic_reward_nickname_aurora_crown"
         "profile_nickname_effect_glitch_rune" -> "ic_reward_nickname_glitch_rune"
         "profile_nickname_effect_glitch_rune_red" -> "ic_reward_nickname_glitch_rune_red"
@@ -3377,6 +3440,12 @@ private fun getRewardIconResourceId(rewardId: String, context: android.content.C
         "avatar_frame_deep_archive" -> "ic_reward_frame_deep_archive"
         "avatar_frame_hybrid_scroll" -> "ic_reward_frame_hybrid_scroll"
         "avatar_frame_ascendant" -> "ic_reward_frame_ascendant"
+        "avatar_frame_aurora_prism" -> "ic_reward_frame_prismatic"
+        "avatar_frame_celestial_gold" -> "ic_reward_frame_ascendant"
+        "home_badge_prism" -> "ic_reward_badge_trinity"
+        "aura_aurora_prism" -> "ic_reward_aura_trinity_orbit"
+        "aura_emerald_abyss" -> "ic_reward_aura_deep_focus"
+        "special_background_aurora_veil" -> "ic_reward_background_trinity_constellation"
         "special_background_trinity_constellation" -> "ic_reward_background_trinity_constellation"
         "special_background_deep_space_archive" -> "ic_reward_background_deep_space_archive"
         "special_background_shadow_realm" -> "ic_reward_background_shadow_realm"

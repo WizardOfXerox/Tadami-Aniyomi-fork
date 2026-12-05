@@ -105,10 +105,28 @@ WHERE favorite = 1;
 getWatchedAnimeNotInLibrary:
 SELECT *
 FROM animes
+WHERE favorite = 0 AND (
+    _id IN (
+        SELECT DISTINCT episodes.anime_id
+        FROM episodes
+        WHERE seen = 1 OR last_second_seen != 0
+    )
+    OR _id IN (
+        SELECT DISTINCT episodes.anime_id
+        FROM episodes
+        JOIN animehistory ON episodes._id = animehistory.episode_id
+        WHERE animehistory.last_seen > 0
+    )
+);
+
+getHistoryAnimeNotInLibrary:
+SELECT *
+FROM animes
 WHERE favorite = 0 AND _id IN (
     SELECT DISTINCT episodes.anime_id
     FROM episodes
-    WHERE seen = 1 OR last_second_seen != 0
+    JOIN animehistory ON episodes._id = animehistory.episode_id
+    WHERE animehistory.last_seen > 0
 );
 
 getAllAnime:

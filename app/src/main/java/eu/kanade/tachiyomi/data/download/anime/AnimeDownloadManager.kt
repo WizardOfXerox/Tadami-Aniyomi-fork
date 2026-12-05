@@ -196,18 +196,26 @@ class AnimeDownloadManager(
     fun buildVideo(source: AnimeSource, anime: Anime, episode: Episode): Video {
         val episodeDir =
             provider.findEpisodeDir(episode.name, episode.scanlator, anime.title, source)
-        val files = episodeDir?.listFiles().orEmpty()
-            .filter { "video" in it.type.orEmpty() }
-
-        if (files.isEmpty()) {
-            throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
+        val managedVideoFile = when {
+            episodeDir == null -> null
+            episodeDir.isFile && ExternalDownloadVideoLocator.isPlayableVideo(episodeDir) -> episodeDir
+            else -> ExternalDownloadVideoLocator.findPlayableVideo(episodeDir)
         }
 
-        val file = files[0]
+        val resolvedUriString = managedVideoFile?.uri?.toString()
+            ?: ExternalDownloadVideoLocator.findExternalVideo(
+                context = context,
+                animeTitle = anime.title,
+                episodeName = episode.name,
+                episodeScanlator = episode.scanlator,
+                validEpisodeDirNames = provider.getValidEpisodeDirNames(episode.name, episode.scanlator),
+                forceRefresh = true,
+            )?.uriString
+            ?: throw Exception(context.stringResource(AYMR.strings.video_list_empty_error))
 
         return Video(
-            videoUrl = file.uri.toString(),
-            videoTitle = "download: " + file.uri.toString(),
+            videoUrl = resolvedUriString,
+            videoTitle = "download: $resolvedUriString",
             initialized = true,
         ).apply { status = Video.State.READY }
     }
@@ -228,13 +236,24 @@ class AnimeDownloadManager(
         sourceId: Long,
         skipCache: Boolean = false,
     ): Boolean {
-        return cache.isEpisodeDownloaded(
-            episodeName,
-            episodeScanlator,
-            animeTitle,
-            sourceId,
-            skipCache,
-        )
+        if (cache.isEpisodeDownloaded(
+                episodeName,
+                episodeScanlator,
+                animeTitle,
+                sourceId,
+                skipCache,
+            )
+        ) {
+            return true
+        }
+        return ExternalDownloadVideoLocator.findExternalVideo(
+            context = context,
+            animeTitle = animeTitle,
+            episodeName = episodeName,
+            episodeScanlator = episodeScanlator,
+            validEpisodeDirNames = provider.getValidEpisodeDirNames(episodeName, episodeScanlator),
+            forceRefresh = skipCache,
+        ) != null
     }
 
     /**

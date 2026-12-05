@@ -221,6 +221,9 @@ fun NovelScreenAuroraImpl(
     onClickEditInfo: (() -> Unit)? = null,
     onRetrySuggestions: () -> Unit = {},
     onOpenSuggestions: () -> Unit = {},
+    onOpenComments: () -> Unit = {},
+    onManageMerged: (() -> Unit)? = null,
+    mergedCount: Int = 0,
     onMakeBookClicked: (() -> Unit)? = null,
     onAppendBookClicked: (() -> Unit)? = null,
     onDeleteBookSourceChaptersClicked: (() -> Unit)? = null,
@@ -425,8 +428,8 @@ fun NovelScreenAuroraImpl(
     }
 
     val lazyListState = rememberLazyListState()
-    val scrollOffset by remember { derivedStateOf { lazyListState.firstVisibleItemScrollOffset } }
-    val firstVisibleItemIndex by remember { derivedStateOf { lazyListState.firstVisibleItemIndex } }
+    val scrollOffsetState = remember { derivedStateOf { lazyListState.firstVisibleItemScrollOffset } }
+    val firstVisibleItemIndexState = remember { derivedStateOf { lazyListState.firstVisibleItemIndex } }
 
     var chaptersExpanded by remember(alwaysShowFullChapterList) { mutableStateOf(alwaysShowFullChapterList) }
     var isReverseScrollingOverlay by remember { mutableStateOf(false) }
@@ -554,8 +557,8 @@ fun NovelScreenAuroraImpl(
                 if (titleScreenStyle == TitleScreenStyle.POSTER_IMMERSIVE) {
                     FullscreenPosterBackground(
                         novel = novel,
-                        scrollOffset = scrollOffset,
-                        firstVisibleItemIndex = firstVisibleItemIndex,
+                        scrollOffsetState = scrollOffsetState,
+                        firstVisibleItemIndexState = firstVisibleItemIndexState,
                         sourceHeaders = (state.source as? NovelHttpSource)?.headers?.toMap()
                             ?: (state.source as? HttpSource)?.headers?.toMap(),
                         sourceClient = sourceClient,
@@ -567,11 +570,16 @@ fun NovelScreenAuroraImpl(
                     // Keepsake «finished» stamp pinned to the poster corner, clear below the
                     // top bar row, fading out together with the poster while scrolling.
                     if (showFinishedStamp && LocalLayoutDirection.current != LayoutDirection.Rtl) {
-                        val stampAlpha = if (firstVisibleItemIndex > 0) {
-                            0f
-                        } else {
-                            with(LocalDensity.current) {
-                                (1f - scrollOffset / 360.dp.toPx()).coerceIn(0f, 1f)
+                        val stampDensity = LocalDensity.current
+                        val stampAlphaState = remember(scrollOffsetState, firstVisibleItemIndexState) {
+                            derivedStateOf {
+                                if (firstVisibleItemIndexState.value > 0) {
+                                    0f
+                                } else {
+                                    with(stampDensity) {
+                                        (1f - scrollOffsetState.value / 360.dp.toPx()).coerceIn(0f, 1f)
+                                    }
+                                }
                             }
                         }
                         FinaleStamp(
@@ -584,7 +592,7 @@ fun NovelScreenAuroraImpl(
                                 .zIndex(AuroraZIndex.SNACKBAR + 1f)
                                 .statusBarsPadding()
                                 .padding(top = 60.dp, end = 14.dp)
-                                .graphicsLayer { alpha = stampAlpha },
+                                .graphicsLayer { alpha = stampAlphaState.value },
                         )
                     }
                 } else {
@@ -818,6 +826,12 @@ fun NovelScreenAuroraImpl(
                                         }
                                     }
                                 }
+                                Spacer(modifier = Modifier.height(12.dp))
+                                eu.kanade.presentation.entries.components.EntrySecondaryPillsRow(
+                                    onOpenComments = onOpenComments,
+                                    onManageMerged = onManageMerged,
+                                    mergedCount = mergedCount,
+                                )
                                 Spacer(modifier = Modifier.height(24.dp))
                             }
                         }
@@ -1218,10 +1232,14 @@ fun NovelScreenAuroraImpl(
                 )
                 // The lens densifies as the chapter list scrolls under the top bar,
                 // so list rows no longer blend into the buttons.
-                val topBarScrollProgress = if (firstVisibleItemIndex > 0) {
-                    1f
-                } else {
-                    (scrollOffset / (screenHeight.value * 0.7f)).coerceIn(0f, 1f)
+                val topBarScrollProgress by remember(screenHeight) {
+                    derivedStateOf {
+                        if (firstVisibleItemIndexState.value > 0) {
+                            1f
+                        } else {
+                            (scrollOffsetState.value / (screenHeight.value * 0.7f)).coerceIn(0f, 1f)
+                        }
+                    }
                 }
                 val isPosterMode = titleScreenStyle == TitleScreenStyle.POSTER_IMMERSIVE
 
@@ -1567,8 +1585,8 @@ fun NovelScreenAuroraImpl(
             if (titleScreenStyle == TitleScreenStyle.POSTER_IMMERSIVE) {
                 FullscreenPosterBackground(
                     novel = novel,
-                    scrollOffset = scrollOffset,
-                    firstVisibleItemIndex = firstVisibleItemIndex,
+                    scrollOffsetState = scrollOffsetState,
+                    firstVisibleItemIndexState = firstVisibleItemIndexState,
                     sourceHeaders = (state.source as? NovelHttpSource)?.headers?.toMap()
                         ?: (state.source as? HttpSource)?.headers?.toMap(),
                     sourceClient = sourceClient,
@@ -2177,22 +2195,29 @@ fun NovelScreenAuroraImpl(
             }
 
             val heroThreshold = (screenHeight.value * 0.7f).toInt()
+            val showHero by remember(useTwoPaneLayout, isSelectionMode, heroThreshold) {
+                derivedStateOf {
+                    shouldShowNovelAuroraHeroContent(
+                        useTwoPaneLayout = useTwoPaneLayout,
+                        firstVisibleItemIndex = firstVisibleItemIndexState.value,
+                        scrollOffset = scrollOffsetState.value,
+                        heroThreshold = heroThreshold,
+                        isSelectionMode = isSelectionMode,
+                    )
+                }
+            }
             if (
                 titleScreenStyle == TitleScreenStyle.POSTER_IMMERSIVE &&
-                shouldShowNovelAuroraHeroContent(
-                    useTwoPaneLayout = useTwoPaneLayout,
-                    firstVisibleItemIndex = firstVisibleItemIndex,
-                    scrollOffset = scrollOffset,
-                    heroThreshold = heroThreshold,
-                    isSelectionMode = isSelectionMode,
-                )
+                showHero
             ) {
-                val heroAlpha = (1f - (scrollOffset / heroThreshold.toFloat())).coerceIn(0f, 1f)
+                val heroAlphaState = remember(heroThreshold) {
+                    derivedStateOf { (1f - (scrollOffsetState.value / heroThreshold.toFloat())).coerceIn(0f, 1f) }
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .zIndex(AuroraZIndex.HERO)
-                        .graphicsLayer { alpha = heroAlpha },
+                        .graphicsLayer { alpha = heroAlphaState.value },
                     contentAlignment = Alignment.BottomStart,
                 ) {
                     NovelHeroContent(
@@ -2227,8 +2252,12 @@ fun NovelScreenAuroraImpl(
                 }
             }
 
-            val showFab = onStartReading != null && (firstVisibleItemIndex > 0 || scrollOffset > heroThreshold)
-            val shouldShowFab = !useTwoPaneLayout && showFab && !isSelectionMode
+            val showFab by remember(heroThreshold) {
+                derivedStateOf {
+                    firstVisibleItemIndexState.value > 0 || scrollOffsetState.value > heroThreshold
+                }
+            }
+            val shouldShowFab = !useTwoPaneLayout && (onStartReading != null && showFab) && !isSelectionMode
             if (shouldShowTitleFastScrollFloatingActionButton(shouldShowFab, isThumbFastScrolling)) {
                 Box(
                     modifier = Modifier
@@ -2257,10 +2286,14 @@ fun NovelScreenAuroraImpl(
             )
             // The lens densifies as the chapter list scrolls under the top bar,
             // so list rows no longer blend into the buttons.
-            val topBarScrollProgress = if (firstVisibleItemIndex > 0) {
-                1f
-            } else {
-                (scrollOffset / heroThreshold.toFloat()).coerceIn(0f, 1f)
+            val topBarScrollProgress by remember(heroThreshold) {
+                derivedStateOf {
+                    if (firstVisibleItemIndexState.value > 0) {
+                        1f
+                    } else {
+                        (scrollOffsetState.value / heroThreshold.toFloat()).coerceIn(0f, 1f)
+                    }
+                }
             }
             val isPosterMode = titleScreenStyle == TitleScreenStyle.POSTER_IMMERSIVE
 

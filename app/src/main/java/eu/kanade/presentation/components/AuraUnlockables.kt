@@ -21,7 +21,7 @@ private val auraPalettes = listOf(
         titleRes = AYMR.strings.unlockable_aura_void_broadcast_red,
         descriptionRes = AYMR.strings.unlockable_aura_void_broadcast_red_desc,
         accentColor = Color(0xFFFF003C),
-        gradientColors = listOf(Color(0xFF550000), Color(0xFFFF003C), Color(0xFF110000)),
+        gradientColors = listOf(Color(0xFFD5002B), Color(0xFFFF003C), Color(0xFF8A001E)),
     ),
     AuraPalette(
         id = "aura_harem",
@@ -72,12 +72,28 @@ private val auraPalettes = listOf(
         accentColor = Color(0xFFFFE08A),
         gradientColors = listOf(Color(0xFFFFF8D6), Color(0xFFFFD36E), Color(0xFFFFA726)),
     ),
+    AuraPalette(
+        id = "aura_aurora_prism",
+        titleRes = AYMR.strings.unlockable_aura_aurora_prism,
+        descriptionRes = AYMR.strings.unlockable_aura_aurora_prism_desc,
+        accentColor = Color(0xFF38BDF8),
+        gradientColors = listOf(Color(0xFF38BDF8), Color(0xFFA855F7), Color(0xFFEC4899)),
+    ),
+    AuraPalette(
+        id = "aura_emerald_abyss",
+        titleRes = AYMR.strings.unlockable_aura_emerald_abyss,
+        descriptionRes = AYMR.strings.unlockable_aura_emerald_abyss_desc,
+        accentColor = Color(0xFF10B981),
+        gradientColors = listOf(Color(0xFF059669), Color(0xFF34D399), Color(0xFF06B6D4)),
+    ),
 )
 
 private val auraPriority = listOf(
     "aura_void_broadcast_red",
     "aura_shadow_monarch",
     "aura_ascendant_gold",
+    "aura_aurora_prism",
+    "aura_emerald_abyss",
     "aura_trinity_orbit",
     "aura_deep_focus",
     "aura_harem",

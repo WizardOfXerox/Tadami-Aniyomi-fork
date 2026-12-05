@@ -1,6 +1,7 @@
 package eu.kanade.presentation.browse.manga.components
 
 import android.util.DisplayMetrics
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
@@ -31,9 +32,13 @@ import eu.kanade.domain.source.manga.model.icon
 import eu.kanade.presentation.components.rememberThemeAwareCoverErrorPainter
 import eu.kanade.tachiyomi.extension.manga.model.MangaExtension
 import eu.kanade.tachiyomi.extension.manga.util.MangaExtensionLoader
-import tachiyomi.core.common.util.lang.withIOContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import tachiyomi.domain.source.manga.model.Source
 import tachiyomi.source.local.entries.manga.LocalMangaSource
+
+private val mangaExtensionIconDispatcher = Dispatchers.IO.limitedParallelism(4)
+private val mangaExtensionIconCache = LruCache<String, ImageBitmap>(256)
 
 private val defaultModifier = Modifier
     .height(40.dp)
@@ -124,22 +129,29 @@ fun MangaExtensionIcon(
 @Composable
 private fun MangaExtension.getIcon(density: Int = DisplayMetrics.DENSITY_DEFAULT): State<Result<ImageBitmap>> {
     val context = LocalContext.current
-    return produceState<Result<ImageBitmap>>(initialValue = Result.Loading, this) {
-        withIOContext {
-            value = try {
+    val cacheKey = "$pkgName@$density"
+    val cached = mangaExtensionIconCache.get(cacheKey)
+    return produceState<Result<ImageBitmap>>(
+        initialValue = cached?.let { Result.Success(it) } ?: Result.Loading,
+        key1 = cacheKey,
+    ) {
+        if (cached != null) return@produceState
+        value = try {
+            val bitmap = withContext(mangaExtensionIconDispatcher) {
                 val appInfo = MangaExtensionLoader.getMangaExtensionPackageInfoFromPkgName(
                     context,
                     pkgName,
                 )!!.applicationInfo!!
                 val appResources = context.packageManager.getResourcesForApplication(appInfo)
-                Result.Success(
-                    appResources.getDrawableForDensity(appInfo.icon, density, null)!!
-                        .toBitmap()
-                        .asImageBitmap(),
-                )
-            } catch (e: Exception) {
-                Result.Error
+                val drawable = appResources.getDrawableForDensity(appInfo.icon, density, null)!!
+                val width = drawable.intrinsicWidth.takeIf { it > 0 }?.coerceAtMost(128) ?: 128
+                val height = drawable.intrinsicHeight.takeIf { it > 0 }?.coerceAtMost(128) ?: 128
+                drawable.toBitmap(width = width, height = height).asImageBitmap()
             }
+            mangaExtensionIconCache.put(cacheKey, bitmap)
+            Result.Success(bitmap)
+        } catch (e: Exception) {
+            Result.Error
         }
     }
 }

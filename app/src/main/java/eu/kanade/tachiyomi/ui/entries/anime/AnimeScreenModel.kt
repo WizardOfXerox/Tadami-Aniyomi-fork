@@ -93,6 +93,10 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -189,6 +193,9 @@ class AnimeScreenModel(
     private val sourcePreferences: SourcePreferences = Injekt.get(),
     private val torrentPreferences: TorrentPreferences = Injekt.get(),
     private val torrentServerUtils: TorrentServerUtils = Injekt.get(),
+    private val mergedRepository: eu.kanade.domain.entries.merged.AnimeMergedRepository = Injekt.get(),
+    private val episodeRepository: tachiyomi.domain.items.episode.repository.EpisodeRepository = Injekt.get(),
+    private val mergedCoordinator: eu.kanade.domain.entries.merged.MergedEntryCoordinator = Injekt.get(),
     val snackbarHostState: SnackbarHostState = SnackbarHostState(),
 ) : StateScreenModel<AnimeScreenModel.State>(State.Loading) {
 
@@ -627,10 +634,36 @@ class AnimeScreenModel(
         }
 
         screenModelScope.launchIO {
-            getAnimeAndEpisodesAndSeasons.subscribe(animeId)
+            val mergedDataFlow = mergedRepository.subscribe(animeId)
+                .flatMapLatest { refs ->
+                    if (refs.isEmpty()) {
+                        flowOf(
+                            Triple(refs, emptyMap<Long, Anime>(), emptyList<Episode>()),
+                        )
+                    } else {
+                        val mergedAnimes = refs.mapNotNull { ref -> animeRepository.getAnimeById(ref.entryId) }
+                            .associateBy { it.id }
+                        val epFlows = refs.map { ref ->
+                            flow {
+                                emitAll(episodeRepository.getEpisodeByAnimeIdAsFlow(ref.entryId))
+                            }
+                        }
+                        combine(epFlows) { lists ->
+                            Triple(refs, mergedAnimes, lists.flatMap { it.toList() })
+                        }
+                    }
+                }
+            combine(
+                getAnimeAndEpisodesAndSeasons.subscribe(animeId),
+                mergedDataFlow,
+            ) { (anime, episodes, seasons), (mergedRefs, mergedAnimes, mergedEpisodes) ->
+                Pair(Triple(anime, episodes + mergedEpisodes, seasons), mergedRefs to mergedAnimes)
+            }
                 .distinctUntilChanged()
                 .flowWithLifecycle(lifecycle)
-                .collectLatest { (anime, episodes, seasons) ->
+                .collectLatest { (primaryTriple, mergedPair) ->
+                    val (anime, episodes, seasons) = primaryTriple
+                    val (mergedRefs, mergedAnimes) = mergedPair
                     val previousAnime = successState?.anime
                     val metadataChanged = previousAnime == null ||
                         previousAnime.initialized != anime.initialized ||
@@ -644,11 +677,12 @@ class AnimeScreenModel(
                             anime = anime,
                             selectedIds = selectedEpisodeIds,
                             isEpisodeDownloaded = { episode ->
+                                val owner = mergedAnimes[episode.animeId] ?: anime
                                 downloadManager.isEpisodeDownloaded(
                                     episode.name,
                                     episode.scanlator,
-                                    anime.title,
-                                    anime.source,
+                                    owner.title,
+                                    owner.source,
                                 )
                             },
                             getActiveDownload = { id -> downloadManager.getQueuedDownloadOrNull(id) },
@@ -658,6 +692,8 @@ class AnimeScreenModel(
                             episodes = mappedEpisodes,
                             seasons = seasons.toAnimeSeasonItems(),
                             episodeSourcePreview = null, // real persisted data arrived, clear preview
+                            mergedReferences = mergedCoordinator.toAnimeDisplayItems(mergedRefs),
+                            mergedEntryMap = mergedAnimes,
                         )
                     }
                     if (metadataChanged) {
@@ -676,6 +712,7 @@ class AnimeScreenModel(
                 .conflate()
                 .collectLatest {
                     val state = successState ?: return@collectLatest
+                    eu.kanade.tachiyomi.data.download.anime.ExternalDownloadVideoLocator.invalidateCache()
                     val rawEpisodes = state.episodes.map { it.episode }
                     val hydrated = rawEpisodes.toEpisodeListItems(state.anime)
                     updateSuccessState { current ->
@@ -845,6 +882,7 @@ class AnimeScreenModel(
             val fetchFromSourceTasks = listOf(
                 async { fetchAnimeFromSource(manualFetch) },
                 async { fetchEpisodesAndSeasonsFromSource(manualFetch) },
+                async { runCatching { mergedCoordinator.refreshMergedAnime(animeId) } },
             )
             fetchFromSourceTasks.awaitAll()
             updateSuccessState { it.copy(isRefreshingData = false) }
@@ -1776,8 +1814,11 @@ class AnimeScreenModel(
         alt: Boolean = false,
         video: Video? = null,
     ) {
-        val anime = successState?.anime ?: return
-        downloadManager.downloadEpisodes(anime, episodes, true, alt, video)
+        val state = successState ?: return
+        episodes.groupBy { it.animeId }.forEach { (ownerId, group) ->
+            val owner = state.mergedEntryMap[ownerId] ?: state.anime
+            downloadManager.downloadEpisodes(owner, group, true, alt, video)
+        }
         toggleAllSelection(false)
     }
 
@@ -1821,9 +1862,14 @@ class AnimeScreenModel(
                     updateSuccessState {
                         it.copy(deletionProgress = State.Success.EpisodeDeletionProgress(0, episodes.size))
                     }
-                    val deleted = downloadManager.deleteEpisodes(episodes, state.anime, state.source) { done, total ->
-                        updateSuccessState {
-                            it.copy(deletionProgress = State.Success.EpisodeDeletionProgress(done, total))
+                    var deleted = 0
+                    episodes.groupBy { it.animeId }.forEach { (ownerId, group) ->
+                        val owner = state.mergedEntryMap[ownerId] ?: state.anime
+                        val ownerSource = sourceManager.getOrStub(owner.source)
+                        deleted += downloadManager.deleteEpisodes(group, owner, ownerSource) { done, total ->
+                            updateSuccessState {
+                                it.copy(deletionProgress = State.Success.EpisodeDeletionProgress(done, total))
+                            }
                         }
                     }
                     updateSuccessState { it.copy(deletionProgress = null) }
@@ -2594,6 +2640,28 @@ class AnimeScreenModel(
         updateSuccessState { it.copy(dialog = Dialog.ShowQualities(episode, it.anime, it.source)) }
     }
 
+    suspend fun searchMergedCandidates(
+        query: String,
+    ): List<eu.kanade.presentation.entries.components.MergedSourceCandidate> {
+        val state = successState ?: return emptyList()
+        return mergedCoordinator.searchAnimeCandidates(
+            query = query,
+            excludeSourceId = state.anime.source,
+            excludeEntryUrl = state.anime.url,
+        )
+    }
+
+    suspend fun addMergedCandidate(candidate: eu.kanade.presentation.entries.components.MergedSourceCandidate) {
+        val state = successState ?: return
+        mergedCoordinator.addMergedAnime(state.anime.id, candidate)
+    }
+
+    fun removeMergedReference(refId: Long) {
+        screenModelScope.launchIO {
+            mergedRepository.deleteById(refId)
+        }
+    }
+
     sealed interface State {
         @Immutable
         data object Loading : State
@@ -2630,6 +2698,8 @@ class AnimeScreenModel(
              * Real persisted episodes come via the DB flow.
              */
             val episodeSourcePreview: List<EpisodeList.Item>? = null,
+            val mergedReferences: List<eu.kanade.presentation.entries.components.MergedReferenceDisplayItem> = emptyList(),
+            val mergedEntryMap: Map<Long, Anime> = emptyMap(),
         ) : State {
             @Immutable
             data class EpisodeDeletionProgress(val deleted: Int, val total: Int)

@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.home
 
 import android.app.Application
 import coil3.SingletonImageLoader
+import coil3.size.Size
 import eu.kanade.presentation.components.buildAuroraCoverImageRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,7 +36,11 @@ internal fun prefetchHomeHubCovers(
     val candidates = covers.asSequence()
         .filterNotNull()
         .distinct()
-        .map { data -> buildAuroraCoverImageRequest(appContext, data) }
+        .map { data ->
+            buildAuroraCoverImageRequest(appContext, data) {
+                size(PREFETCH_DECODE_WIDTH_PX, PREFETCH_DECODE_HEIGHT_PX)
+            }
+        }
         .toList()
 
     val (firstBatch, deferredBatches) = splitIntoPrefetchBatches(candidates)
@@ -83,4 +88,6 @@ private const val PREFETCH_BATCH_SIZE = 12
 /** Base delay between deferred batches. */
 private const val BATCH_DELAY_MS = 750L
 
-private const val MAX_PREFETCH_COVERS = 60
+private const val MAX_PREFETCH_COVERS = 24
+private const val PREFETCH_DECODE_WIDTH_PX = 540
+private const val PREFETCH_DECODE_HEIGHT_PX = 810

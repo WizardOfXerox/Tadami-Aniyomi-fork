@@ -27,6 +27,7 @@ sealed interface AnimeLibraryItem {
     val coverAnime: Anime?
     val libraryAnime: LibraryAnime
     val latestAnime: LibraryAnime
+    val trackerScoreText: String?
 
     fun matches(query: LibrarySearchQuery, sourceManager: AnimeSourceManager): Boolean
 
@@ -37,6 +38,7 @@ sealed interface AnimeLibraryItem {
         override val unseenCount: Long = -1,
         override val isLocal: Boolean = false,
         override val sourceLanguage: String = "",
+        override val trackerScoreText: String? = null,
     ) : AnimeLibraryItem {
         override val id: Long = libraryAnime.id
         override val category: Long = libraryAnime.category
@@ -63,6 +65,7 @@ sealed interface AnimeLibraryItem {
         override val downloadCount: Long = 0,
         override val isLocal: Boolean = false,
         override val sourceLanguage: String = "",
+        override val trackerScoreText: String? = null,
     ) : AnimeLibraryItem {
         override val id: Long = -librarySeries.id
         override val category: Long = librarySeries.categoryId

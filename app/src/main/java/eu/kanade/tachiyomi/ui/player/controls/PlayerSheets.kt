@@ -78,6 +78,9 @@ fun PlayerSheets(
     onClickHoster: (Int) -> Unit,
     onClickVideo: (Int, Int) -> Unit,
     displayHosters: Pair<Boolean, Boolean>,
+    isSniffingStreams: Boolean = false,
+    onSniffStreams: () -> Unit = {},
+    streamHudText: String? = null,
 
     // chapters sheet
     chapter: Segment?,
@@ -120,6 +123,9 @@ fun PlayerSheets(
 
     onOpenPanel: (Panels) -> Unit,
     onReloadPlayer: () -> Unit = {},
+    connectedCastDevice: eu.kanade.tachiyomi.data.cast.DiscoveredCastDevice? = null,
+    onSelectCastDevice: (eu.kanade.tachiyomi.data.cast.DiscoveredCastDevice) -> Unit = {},
+    onStopCast: () -> Unit = {},
     onDismissRequest: () -> Unit,
     dismissSheet: Boolean,
 ) {
@@ -186,6 +192,10 @@ fun PlayerSheets(
                 displayHosters = displayHosters,
                 onDismissRequest = onDismissRequest,
                 dismissSheet = dismissSheet,
+                isOnlineEpisode = !isLocalSource,
+                isSniffingStreams = isSniffingStreams,
+                onSniffStreams = onSniffStreams,
+                streamHudText = streamHudText,
             )
         }
 
@@ -246,6 +256,15 @@ fun PlayerSheets(
                 onSave = onSave,
                 takeScreenshot = takeScreenshot,
                 onDismissRequest = onDismissScreenshot,
+            )
+        }
+
+        Sheets.Cast -> {
+            eu.kanade.tachiyomi.ui.player.controls.components.sheets.CastDevicePickerSheet(
+                connectedDevice = connectedCastDevice,
+                onSelectDevice = onSelectCastDevice,
+                onStopCast = onStopCast,
+                onDismissRequest = onDismissRequest,
             )
         }
     }

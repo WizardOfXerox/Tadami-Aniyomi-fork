@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 private const val POSTER_BLUR_DURATION_MS = 650
 private const val STAGGER_START_DELAY_MS = 140
@@ -106,7 +107,7 @@ fun Modifier.titleScreenPosterEntrance(
         val progress = state.posterProgress()
         alpha = (0.4f + 0.6f * progress).coerceIn(0f, 1f)
         if (progress < 0.999f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val blurPx = (24.dp.toPx() * (1f - progress)).coerceAtLeast(0.1f)
+            val blurPx = (24.dp.toPx() * (1f - progress)).roundToInt().toFloat().coerceAtLeast(1f)
             renderEffect = android.graphics.RenderEffect.createBlurEffect(
                 blurPx,
                 blurPx,

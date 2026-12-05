@@ -2,17 +2,14 @@ package eu.kanade.presentation.components
 
 import android.content.Context
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -21,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -34,6 +32,10 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.data.achievement.UnlockableManager
 import tachiyomi.presentation.core.util.collectAsState
@@ -128,6 +130,8 @@ fun rememberAuroraCelestialNavbarUnlocked(): Boolean {
  * Гейт анимации Celestial: выключает бесконечные анимации при reduced-motion
  * (ANIMATOR_DURATION_SCALE = 0) или энергосбережении, оставляя статичный декор.
  */
+private const val CELESTIAL_FRAME_INTERVAL_MS = 50L
+
 @Composable
 private fun rememberCelestialAnimationEnabled(): Boolean {
     val context = LocalContext.current
@@ -140,6 +144,33 @@ private fun rememberCelestialAnimationEnabled(): Boolean {
         val powerSave = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
         !animationsDisabled && !powerSave
     }
+}
+
+@Composable
+private fun rememberCelestialClockFraction(
+    durationMillis: Int,
+    animate: Boolean,
+): State<Float> {
+    val state = remember { mutableFloatStateOf(0f) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(animate, durationMillis, lifecycleOwner) {
+        if (!animate || durationMillis <= 0) {
+            state.floatValue = 0f
+            return@LaunchedEffect
+        }
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var accumulatedMs = (state.floatValue * durationMillis).toLong().coerceAtLeast(0L)
+            var lastTickMs = SystemClock.uptimeMillis()
+            while (true) {
+                delay(CELESTIAL_FRAME_INTERVAL_MS)
+                val nowMs = SystemClock.uptimeMillis()
+                accumulatedMs = (accumulatedMs + (nowMs - lastTickMs).coerceAtLeast(0L)) % durationMillis
+                lastTickMs = nowMs
+                state.floatValue = accumulatedMs.toFloat() / durationMillis.toFloat()
+            }
+        }
+    }
+    return state
 }
 
 /**
@@ -156,20 +187,7 @@ fun Modifier.auroraCelestialBar(
     tabCount: Int,
 ): Modifier {
     val animate = rememberCelestialAnimationEnabled()
-    val time = if (animate) {
-        val transition = rememberInfiniteTransition(label = "auroraCelestialBar")
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 24_000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "starTime",
-        )
-    } else {
-        remember { mutableFloatStateOf(0f) }
-    }
+    val time = rememberCelestialClockFraction(durationMillis = 24_000, animate = animate)
 
     // Волна света: перезапускается при смене выбранной вкладки.
     val wave = remember { Animatable(1f) }
@@ -239,46 +257,35 @@ fun Modifier.auroraCelestialHalo(
 ): Modifier {
     if (!enabled) return this
     val animate = rememberCelestialAnimationEnabled()
-    val orbit = if (animate) {
-        val transition = rememberInfiniteTransition(label = "auroraCelestialHalo")
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 5_200, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "orbit",
-        )
-    } else {
-        remember { mutableFloatStateOf(0f) }
-    }
+    val orbit = rememberCelestialClockFraction(durationMillis = 5_200, animate = animate)
     val sheen = if (isDark) Color(SHEEN_DARK) else Color.White
 
-    return this.drawBehind {
-        // Статичное кольцо-гало по контуру пилюли.
+    return this.drawWithCache {
         val ringAlpha = if (isDark) 0.30f else 0.22f
         val outline = shape.createOutline(size, layoutDirection, this)
-        drawOutline(
-            outline = outline,
-            brush = Brush.verticalGradient(
-                listOf(
-                    sheen.copy(alpha = ringAlpha),
-                    accent.copy(alpha = ringAlpha * 0.6f),
-                ),
+        val ringBrush = Brush.verticalGradient(
+            listOf(
+                sheen.copy(alpha = ringAlpha),
+                accent.copy(alpha = ringAlpha * 0.6f),
             ),
-            style = Stroke(width = 1.2.dp.toPx()),
         )
+        val ringStroke = Stroke(width = 1.2.dp.toPx())
+        onDrawBehind {
+            drawOutline(
+                outline = outline,
+                brush = ringBrush,
+                style = ringStroke,
+            )
 
-        // Два орбитальных блика на противоположных сторонах.
-        drawOrbitGlint(t = orbit.value, outline = outline, coreColor = sheen, glowColor = accent, isDark = isDark)
-        drawOrbitGlint(
-            t = (orbit.value + 0.5f) % 1f,
-            outline = outline,
-            coreColor = sheen,
-            glowColor = accentVariant,
-            isDark = isDark,
-        )
+            drawOrbitGlint(t = orbit.value, outline = outline, coreColor = sheen, glowColor = accent, isDark = isDark)
+            drawOrbitGlint(
+                t = (orbit.value + 0.5f) % 1f,
+                outline = outline,
+                coreColor = sheen,
+                glowColor = accentVariant,
+                isDark = isDark,
+            )
+        }
     }
 }
 
@@ -298,9 +305,8 @@ private fun DrawScope.drawOrbitGlint(
 }
 
 /**
- * Точка на периметре пилюли по параметру t в [0..1]. Считается по той же
- * геометрии, что и кольцо гало ([Outline] от `shape.createOutline`), поэтому
- * блики и кольцо не разъезжаются при любой форме.
+ * Точка на периметре [RoundRect] (пилюля с круглыми торцами) по параметру
+ * t в [0..1]. Обход по часовой стрелке от начала верхней грани.
  */
 private fun Outline.pillPerimeterPoint(t: Float, size: Size): Offset {
     val roundRect = when (this) {
@@ -375,20 +381,7 @@ fun Modifier.auroraCelestialRail(
     tabCount: Int,
 ): Modifier {
     val animate = rememberCelestialAnimationEnabled()
-    val time = if (animate) {
-        val transition = rememberInfiniteTransition(label = "auroraCelestialRail")
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 24_000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "railStarTime",
-        )
-    } else {
-        remember { mutableFloatStateOf(0f) }
-    }
+    val time = rememberCelestialClockFraction(durationMillis = 24_000, animate = animate)
 
     val wave = remember { Animatable(1f) }
     var previousIndex by remember { mutableIntStateOf(selectedIndex) }

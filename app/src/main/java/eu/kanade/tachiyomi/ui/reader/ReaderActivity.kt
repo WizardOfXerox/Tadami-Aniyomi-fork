@@ -113,6 +113,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderOrientation
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsScreenModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import eu.kanade.tachiyomi.ui.reader.viewer.AutoScrollableViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderDisplayModeCandidate
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderScrubPreviewLoader
@@ -289,6 +290,15 @@ class ReaderActivity : BaseActivity() {
             .distinctUntilChanged()
             .filterNotNull()
             .onEach(::setChapters)
+            .launchIn(lifecycleScope)
+
+        readerPreferences.pageCurl().changes()
+            .drop(1)
+            .distinctUntilChanged()
+            .onEach {
+                updateViewer()
+                viewModel.state.value.viewerChapters?.let(::setChapters)
+            }
             .launchIn(lifecycleScope)
 
         viewModel.eventFlow
@@ -833,12 +843,12 @@ class ReaderActivity : BaseActivity() {
                             // Hide menu when auto-scroll starts
                             setMenuVisibility(false)
                             when (viewer) {
-                                is PagerViewer -> viewer.startAutoScroll(state.autoScrollSpeed)
+                                is AutoScrollableViewer -> viewer.startAutoScroll(state.autoScrollSpeed)
                                 is WebtoonViewer -> viewer.startAutoScroll(state.autoScrollSpeed)
                             }
                         } else {
                             when (viewer) {
-                                is PagerViewer -> viewer.stopAutoScroll()
+                                is AutoScrollableViewer -> viewer.stopAutoScroll()
                                 is WebtoonViewer -> viewer.stopAutoScroll()
                             }
                         }
@@ -849,7 +859,7 @@ class ReaderActivity : BaseActivity() {
                         val viewer = state.viewer ?: return@LaunchedEffect
                         if (state.autoScrollEnabled) {
                             when (viewer) {
-                                is PagerViewer -> viewer.setAutoScrollSpeed(state.autoScrollSpeed)
+                                is AutoScrollableViewer -> viewer.setAutoScrollSpeed(state.autoScrollSpeed)
                                 is WebtoonViewer -> viewer.setAutoScrollSpeed(state.autoScrollSpeed)
                             }
                         }
@@ -883,8 +893,8 @@ class ReaderActivity : BaseActivity() {
                         onOpenInBrowser = ::openChapterInBrowser.takeIf { isHttpSource },
                         onShare = ::shareChapter.takeIf { isHttpSource },
 
-                        isRtlViewer = state.viewer is R2LPagerViewer,
-                        isPagerViewer = state.viewer is PagerViewer,
+                        isRtlViewer = state.viewer?.isRtl == true,
+                        isPagerViewer = state.viewer?.isPagerViewer == true,
 
                         onNextChapter = ::loadNextChapter,
                         enabledNext = state.viewerChapters?.nextChapter != null,
@@ -916,6 +926,7 @@ class ReaderActivity : BaseActivity() {
                             menuToggleToast = toast(if (enabled) MR.strings.on else MR.strings.off)
                         },
                         onClickChapterList = viewModel::openChapterListDialog,
+                        onClickPagePreviewGrid = viewModel::openPagePreviewGridDialog,
                         onClickSettings = viewModel::openSettingsDialog,
 
                         // Auto-scroll options
@@ -1078,6 +1089,19 @@ class ReaderActivity : BaseActivity() {
                                 },
                             )
                         }
+                        is ReaderViewModel.Dialog.PagePreviewGrid -> {
+                            eu.kanade.presentation.reader.ReaderPagePreviewSheet(
+                                totalPages = state.totalPages,
+                                currentPage = state.currentPage,
+                                isRtl = state.viewer?.isRtl == true,
+                                loadPreview = loadScrubPreview,
+                                onPageSelected = { pageIndex ->
+                                    isScrollingThroughPages = true
+                                    moveToPageIndex(pageIndex)
+                                },
+                                onDismissRequest = onDismissRequest,
+                            )
+                        }
                         null -> {}
                     }
 
@@ -1145,7 +1169,7 @@ class ReaderActivity : BaseActivity() {
                         },
                         speed = state.autoScrollSpeed,
                         onSpeedChange = viewModel::setAutoScrollSpeed,
-                        isPagerMode = state.viewer is PagerViewer,
+                        isPagerMode = state.viewer?.isPagerViewer == true,
                         dimWhenActive = true,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
@@ -1157,7 +1181,7 @@ class ReaderActivity : BaseActivity() {
                         ReaderProgressHairline(
                             currentPage = state.currentPage,
                             totalPages = state.totalPages,
-                            isRtl = state.viewer is R2LPagerViewer,
+                            isRtl = state.viewer?.isRtl == true,
                             sliderColor = navigatorSliderColor,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)

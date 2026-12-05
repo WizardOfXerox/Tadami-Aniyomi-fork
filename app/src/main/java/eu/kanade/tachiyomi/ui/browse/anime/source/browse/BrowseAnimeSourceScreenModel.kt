@@ -538,6 +538,23 @@ class BrowseAnimeSourceScreenModel(
         }
     }
 
+    fun bulkAddFavorites(animes: List<Anime>) {
+        if (animes.isEmpty()) return
+        screenModelScope.launch {
+            val categories = getCategories()
+            val defaultCategoryId = libraryPreferences.defaultAnimeCategory().get()
+            val defaultCategory = categories.find { it.id == defaultCategoryId.toLong() }
+            animes.filterNot { it.favorite }.forEach { anime ->
+                if (defaultCategory != null) {
+                    moveAnimeToCategories(anime, defaultCategory)
+                } else {
+                    moveAnimeToCategories(anime)
+                }
+                changeAnimeFavorite(anime)
+            }
+        }
+    }
+
     fun addFavorite(anime: Anime) {
         screenModelScope.launch {
             val categories = getCategories()

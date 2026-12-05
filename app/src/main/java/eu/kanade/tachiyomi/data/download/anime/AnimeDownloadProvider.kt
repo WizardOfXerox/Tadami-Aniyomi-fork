@@ -88,7 +88,10 @@ class AnimeDownloadProvider(
         val animeDir = findAnimeDir(animeTitle, source)
         return getValidEpisodeDirNames(episodeName, episodeScanlator).asSequence()
             .mapNotNull { animeDir?.findFile(it) }
-            .firstOrNull()
+            .firstOrNull { candidate ->
+                (candidate.isDirectory && ExternalDownloadVideoLocator.hasPlayableVideo(candidate)) ||
+                    (candidate.isFile && ExternalDownloadVideoLocator.isPlayableVideo(candidate))
+            }
     }
 
     /**

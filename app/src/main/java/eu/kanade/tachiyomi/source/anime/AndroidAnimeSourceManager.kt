@@ -51,6 +51,8 @@ class AndroidAnimeSourceManager(
     )
 
     private val sourcesMapFlow = MutableStateFlow(ConcurrentHashMap<Long, AnimeSource>())
+    private val extensionSources = ConcurrentHashMap<Long, AnimeSource>()
+    private val forgedSources = ConcurrentHashMap<Long, AnimeSource>()
 
     private val stubSourcesMap = ConcurrentHashMap<Long, StubAnimeSource>()
     private val pendingStubLookups = ConcurrentHashMap.newKeySet<Long>()
@@ -63,30 +65,55 @@ class AndroidAnimeSourceManager(
         it.values.filterIsInstance<AnimeCatalogueSource>()
     }
 
+    private fun publishSources() {
+        val merged = ConcurrentHashMap<Long, AnimeSource>()
+        merged.putAll(forgedSources)
+        merged.putAll(extensionSources)
+        merged[LocalAnimeSource.ID] = LocalAnimeSource(
+            context,
+            Injekt.get(),
+            Injekt.get(),
+            Injekt.get(),
+            Injekt.get(),
+            Injekt.get(),
+        )
+        sourcesMapFlow.value = merged
+    }
+
     init {
+        eu.kanade.tachiyomi.takami.TakamiForge.init(context)
+        eu.kanade.tachiyomi.takami.video.sniff.MediaSniffer.attach(context)
+        eu.kanade.tachiyomi.takami.video.sniff.SniffBridge.attach(
+            eu.kanade.tachiyomi.takami.video.sniff.MediaSniffer::capture,
+        )
+
+        scope.launch {
+            eu.kanade.tachiyomi.takami.TakamiForge.specs.collectLatest { specs ->
+                forgedSources.clear()
+                eu.kanade.tachiyomi.takami.TakamiForge.sources().forEach {
+                    forgedSources[it.id] = it
+                }
+                publishSources()
+                specs.forEach { spec ->
+                    syncStubSource(StubAnimeSource(spec.sourceId, spec.lang, spec.name))
+                }
+            }
+        }
+
         scope.launch {
             extensionManager.installedExtensionsFlow
                 .collectLatest { extensions ->
-                    val mutableMap = ConcurrentHashMap<Long, AnimeSource>(
-                        mapOf(
-                            LocalAnimeSource.ID to LocalAnimeSource(
-                                context,
-                                Injekt.get(),
-                                Injekt.get(),
-                                Injekt.get(),
-                                Injekt.get(),
-                                Injekt.get(),
-                            ),
-                        ),
-                    )
+                    val extMap = ConcurrentHashMap<Long, AnimeSource>()
                     val stubsToSync = ArrayList<StubAnimeSource>()
                     extensions.forEach { extension ->
                         extension.sources.forEach {
-                            mutableMap[it.id] = it
+                            extMap[it.id] = it
                             stubsToSync.add(StubAnimeSource.from(it))
                         }
                     }
-                    sourcesMapFlow.value = mutableMap
+                    extensionSources.clear()
+                    extensionSources.putAll(extMap)
+                    publishSources()
                     _isInitialized.value = true
                     stubsToSync.forEach { stub ->
                         syncStubSource(stub)

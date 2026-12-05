@@ -1892,6 +1892,10 @@ class ReaderViewModel @JvmOverloads constructor(
         mutableState.update { it.copy(dialog = Dialog.ChapterList) }
     }
 
+    fun openPagePreviewGridDialog() {
+        mutableState.update { it.copy(dialog = Dialog.PagePreviewGrid) }
+    }
+
     fun closeDialog() {
         mutableState.update { it.copy(dialog = null) }
     }
@@ -2346,6 +2350,7 @@ class ReaderViewModel @JvmOverloads constructor(
         data object Loading : Dialog
         data object Settings : Dialog
         data object ChapterList : Dialog
+        data object PagePreviewGrid : Dialog
         data object ReadingModeSelect : Dialog
         data object OrientationModeSelect : Dialog
         data class PageActions(val page: ReaderPage) : Dialog

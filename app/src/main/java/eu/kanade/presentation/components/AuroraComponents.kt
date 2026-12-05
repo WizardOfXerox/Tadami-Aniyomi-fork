@@ -15,6 +15,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.LongState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,12 +23,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -105,8 +109,14 @@ fun AuroraAmbientBackground(
             .fillMaxSize()
             .background(colors.backgroundGradient),
     ) {
-        if (enabled && !colors.isEInk) {
-            if (specialBackgroundStyle == "none") {
+        if (!colors.isEInk) {
+            if (shouldRenderAuroraSpecialBackground(specialBackgroundStyle, colors.isEInk)) {
+                AuroraSpecialBackgroundCanvas(
+                    colors = colors,
+                    styleKey = specialBackgroundStyle,
+                    animate = shouldAnimate,
+                )
+            } else if (enabled) {
                 if (shouldAnimate) {
                     AuroraAnimatedAmbientCanvas(colors = colors)
                 } else {
@@ -123,12 +133,6 @@ fun AuroraAmbientBackground(
                         blobThreeAlpha = { 0.1f },
                     )
                 }
-            } else {
-                AuroraSpecialBackgroundCanvas(
-                    colors = colors,
-                    styleKey = specialBackgroundStyle,
-                    animate = shouldAnimate,
-                )
             }
         }
 
@@ -177,6 +181,60 @@ private fun AuroraAnimatedAmbientCanvas(
     )
 }
 
+private fun createAmbientBlobBitmap(
+    centerColor: Color,
+    sizePx: Int = 96,
+): ImageBitmap {
+    val image = ImageBitmap(sizePx, sizePx)
+    val canvas = androidx.compose.ui.graphics.Canvas(image)
+    val drawScope = androidx.compose.ui.graphics.drawscope.CanvasDrawScope()
+    val half = sizePx / 2f
+    val brush = Brush.radialGradient(
+        colors = listOf(centerColor, Color.Transparent),
+        center = Offset(half, half),
+        radius = half,
+    )
+    drawScope.draw(
+        density = androidx.compose.ui.unit.Density(1f),
+        layoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr,
+        canvas = canvas,
+        size = androidx.compose.ui.geometry.Size(sizePx.toFloat(), sizePx.toFloat()),
+    ) {
+        drawCircle(brush = brush, radius = half, center = Offset(half, half))
+    }
+    return image
+}
+
+private fun createAmbientVignetteBitmap(
+    background: Color,
+    isDark: Boolean,
+    widthPx: Int = 96,
+    heightPx: Int = 192,
+): ImageBitmap {
+    val image = ImageBitmap(widthPx, heightPx)
+    val canvas = androidx.compose.ui.graphics.Canvas(image)
+    val drawScope = androidx.compose.ui.graphics.drawscope.CanvasDrawScope()
+    val maxDim = maxOf(widthPx, heightPx).toFloat()
+    val brush = Brush.radialGradient(
+        colors = listOf(
+            Color.Transparent,
+            background.copy(alpha = if (isDark) 0.2f else 0.12f),
+            background.copy(alpha = if (isDark) 0.38f else 0.2f),
+        ),
+        center = Offset(widthPx * 0.5f, heightPx * 0.4f),
+        radius = (maxDim * 0.92f).coerceAtLeast(1f),
+    )
+    drawScope.draw(
+        density = androidx.compose.ui.unit.Density(1f),
+        layoutDirection = androidx.compose.ui.unit.LayoutDirection.Ltr,
+        canvas = canvas,
+        size = androidx.compose.ui.geometry.Size(widthPx.toFloat(), heightPx.toFloat()),
+    ) {
+        drawRect(brush = brush)
+    }
+    return image
+}
+
 @Composable
 private fun AuroraAmbientCanvas(
     colors: eu.kanade.presentation.theme.AuroraColors,
@@ -190,38 +248,26 @@ private fun AuroraAmbientCanvas(
     blobTwoAlpha: () -> Float,
     blobThreeAlpha: () -> Float,
 ) {
-    Spacer(
-        modifier = Modifier
-            .fillMaxSize()
+    val blobOneBitmap = remember(colors.glowEffect) { createAmbientBlobBitmap(colors.glowEffect) }
+    val blobTwoBitmap = remember(colors.gradientPurple) { createAmbientBlobBitmap(colors.gradientPurple) }
+    val blobThreeBitmap = remember(colors.accent) { createAmbientBlobBitmap(colors.accent) }
+    val vignetteBitmap = remember(colors.background, colors.isDark) {
+        createAmbientVignetteBitmap(colors.background, colors.isDark)
+    }
+    val blobBaseAlpha = if (colors.isDark) 1f else 0.45f
+
+    key(colors) {
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
             .drawWithCache {
                 val radiusOne = size.minDimension * 0.5f
                 val radiusTwo = size.minDimension * 0.44f
                 val radiusThree = size.minDimension * 0.52f
-                val brushOne = Brush.radialGradient(
-                    colors = listOf(colors.glowEffect, Color.Transparent),
-                    center = Offset(radiusOne, radiusOne),
-                    radius = radiusOne.coerceAtLeast(1f),
+                val fullDstSize = IntSize(
+                    size.width.toInt().coerceAtLeast(1),
+                    size.height.toInt().coerceAtLeast(1),
                 )
-                val brushTwo = Brush.radialGradient(
-                    colors = listOf(colors.gradientPurple, Color.Transparent),
-                    center = Offset(radiusTwo, radiusTwo),
-                    radius = radiusTwo.coerceAtLeast(1f),
-                )
-                val brushThree = Brush.radialGradient(
-                    colors = listOf(colors.accent, Color.Transparent),
-                    center = Offset(radiusThree, radiusThree),
-                    radius = radiusThree.coerceAtLeast(1f),
-                )
-                val vignetteBrush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        colors.background.copy(alpha = if (colors.isDark) 0.2f else 0.12f),
-                        colors.background.copy(alpha = if (colors.isDark) 0.38f else 0.2f),
-                    ),
-                    center = Offset(size.width * 0.5f, size.height * 0.4f),
-                    radius = (size.maxDimension * 0.92f).coerceAtLeast(1f),
-                )
-                val blobBaseAlpha = if (colors.isDark) 1f else 0.45f
 
                 onDrawBehind {
                     fun drawAmbientBlob(
@@ -232,25 +278,22 @@ private fun AuroraAmbientCanvas(
                         radius: Float,
                         aspectX: Float,
                         aspectY: Float,
-                        brush: Brush,
+                        bitmap: ImageBitmap,
                         alpha: Float,
                     ) {
                         val centerX = size.width * (centerFractionX + driftX)
                         val centerY = size.height * (centerFractionY + driftY)
-                        withTransform({
-                            translate(
-                                left = centerX - radius * aspectX,
-                                top = centerY - radius * aspectY,
-                            )
-                            scale(scaleX = aspectX, scaleY = aspectY, pivot = Offset.Zero)
-                        }) {
-                            drawCircle(
-                                brush = brush,
-                                radius = radius,
-                                center = resolveAuroraAmbientBlobCircleCenter(radius),
-                                alpha = alpha.coerceIn(0f, 1f),
-                            )
-                        }
+                        val left = (centerX - radius * aspectX).toInt()
+                        val top = (centerY - radius * aspectY).toInt()
+                        val width = (radius * 2f * aspectX).toInt().coerceAtLeast(1)
+                        val height = (radius * 2f * aspectY).toInt().coerceAtLeast(1)
+                        drawImage(
+                            image = bitmap,
+                            dstOffset = androidx.compose.ui.unit.IntOffset(left, top),
+                            dstSize = IntSize(width, height),
+                            alpha = alpha.coerceIn(0f, 1f),
+                            filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+                        )
                     }
 
                     drawAmbientBlob(
@@ -261,7 +304,7 @@ private fun AuroraAmbientCanvas(
                         radius = radiusOne,
                         aspectX = 1.35f,
                         aspectY = 0.8f,
-                        brush = brushOne,
+                        bitmap = blobOneBitmap,
                         alpha = blobOneAlpha() * blobBaseAlpha,
                     )
                     drawAmbientBlob(
@@ -272,7 +315,7 @@ private fun AuroraAmbientCanvas(
                         radius = radiusTwo,
                         aspectX = 1.15f,
                         aspectY = 0.72f,
-                        brush = brushTwo,
+                        bitmap = blobTwoBitmap,
                         alpha = blobTwoAlpha() * blobBaseAlpha,
                     )
                     drawAmbientBlob(
@@ -283,13 +326,18 @@ private fun AuroraAmbientCanvas(
                         radius = radiusThree,
                         aspectX = 1.45f,
                         aspectY = 0.9f,
-                        brush = brushThree,
+                        bitmap = blobThreeBitmap,
                         alpha = blobThreeAlpha() * 0.72f,
                     )
-                    drawRect(brush = vignetteBrush)
+                    drawImage(
+                        image = vignetteBitmap,
+                        dstSize = fullDstSize,
+                        filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+                    )
                 }
             },
-    )
+        )
+    }
 }
 
 internal fun resolveAuroraAmbientBlobCircleCenter(radius: Float): Offset = Offset(radius, radius)
@@ -433,7 +481,7 @@ private fun blendColor(a: Color, b: Color, t: Float): Color {
     )
 }
 
-private const val AURORA_SPECIAL_BG_FRAME_INTERVAL_MS = 33L
+private const val AURORA_SPECIAL_BG_FRAME_INTERVAL_MS = 50L
 
 private class MutableProjected(
     var x: Float = 0f,
@@ -516,10 +564,16 @@ internal fun resolveAuroraSpecialBackgroundDispatchKey(
         "deep_space_archive",
         "shadow_realm",
         "neon_orbit",
+        "aurora_veil",
         -> styleKey
         else -> null
     }
 }
+
+internal fun shouldRenderAuroraSpecialBackground(
+    specialBackgroundStyle: String,
+    isEInk: Boolean,
+): Boolean = resolveAuroraSpecialBackgroundDispatchKey(specialBackgroundStyle, isEInk) != null
 
 internal fun resolveAuroraSpecialElapsedSeconds(
     timeMillis: Long,
@@ -561,6 +615,7 @@ private fun AuroraSpecialBackgroundCanvas(
         "deep_space_archive" -> AuroraDeepSpaceArchiveBackground(colors = colors, animate = animate)
         "shadow_realm" -> AuroraShadowRealmBackground(colors = colors, animate = animate)
         "neon_orbit" -> AuroraNeonOrbitBackground(colors = colors, animate = animate)
+        "aurora_veil" -> AuroraVeilBackground(colors = colors, animate = animate)
         null -> Unit
     }
 }
@@ -716,200 +771,242 @@ private fun AuroraTrinityConstellationBackground(
 ) {
     val timeMillisState = rememberAuroraSpecialClockState(animate)
     val trianglePath = remember { Path() }
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val elapsedSeconds = timeMillisState.longValue / 1000f
-        val center = Offset(size.width * 0.5f, size.height * 0.42f)
-        val minDim = size.minDimension
-        val time = if (animate) elapsedSeconds else 0f
+    val coreCyan = Color(0xFF64E8FF)
+    val corePurple = Color(0xFF9C7CFF)
+    val coreGold = Color(0xFFFFD36E)
+    val accentColor = colors.accent
 
-        val orbitSize = 1.50f
-        val orbitSpeed = 0.05f
-        val coreSize = 0.78f
-        val particles = 0.12f
-        val energySpeed = 0.02f
-        val spread = 0.35f
-        val swirl = 0.11f
-        val glow = 0.44f
+    key(colors) {
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val center = Offset(size.width * 0.5f, size.height * 0.42f)
+                    val minDim = size.minDimension
+                    val orbitSize = 1.50f
+                    val orbitSpeed = 0.05f
+                    val coreSize = 0.78f
+                    val particles = 0.12f
+                    val energySpeed = 0.02f
+                    val spread = 0.35f
+                    val swirl = 0.11f
+                    val glow = 0.44f
 
-        val orbitR = orbitSize * minDim * 0.28f
-        val coreR = coreSize * minDim * 0.12f
-        val baseAng = time * orbitSpeed * 0.6f
-        val swirlFactor = swirl * 80f
-        val spreadBase = spread * minDim * 0.15f
+                    val orbitR = orbitSize * minDim * 0.28f
+                    val coreR = coreSize * minDim * 0.12f
+                    val swirlFactor = swirl * 80f
+                    val spreadBase = spread * minDim * 0.15f
 
-        val coreCyan = Color(0xFF64E8FF)
-        val corePurple = Color(0xFF9C7CFF)
-        val coreGold = Color(0xFFFFD36E)
-        val accentColor = colors.accent
+                    val triangleStroke = Stroke(width = 1.5f.dp.toPx())
+                    val ringStrokeOuter = Stroke(width = 1.5f.dp.toPx())
+                    val ringStrokeInner = Stroke(width = 0.5f.dp.toPx())
+                    val coreOrder = arrayOf(coreCyan, corePurple, coreGold)
 
-        fun srHash(seed: Float): Float {
-            return kotlin.math.abs(kotlin.math.sin(seed * 127.1f + 311.7f) * 43758.5453f) % 1f
-        }
+                    val centerAmbientBrush = Brush.radialGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = 0.18f * glow),
+                            coreCyan.copy(alpha = 0.04f * glow),
+                            Color.Transparent,
+                        ),
+                        center = center,
+                        radius = (orbitR * 1.5f).coerceAtLeast(1f),
+                    )
+                    val coreHaloBrushes = Array(3) { idx ->
+                        val col = coreOrder[idx]
+                        Brush.radialGradient(
+                            colors = listOf(
+                                col.copy(alpha = 0.4f * glow),
+                                col.copy(alpha = 0.15f * glow),
+                                Color.Transparent,
+                            ),
+                            center = Offset.Zero,
+                            radius = (coreR * 3f).coerceAtLeast(1f),
+                        )
+                    }
+                    val coreInnerBrushes = Array(3) { idx ->
+                        val col = coreOrder[idx]
+                        val inv = 1f - 0.35f
+                        val innerCol = Color(
+                            red = col.red * inv + accentColor.red * 0.35f,
+                            green = col.green * inv + accentColor.green * 0.35f,
+                            blue = col.blue * inv + accentColor.blue * 0.35f,
+                            alpha = col.alpha * inv + accentColor.alpha * 0.35f,
+                        )
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 1f * glow),
+                                innerCol.copy(alpha = 0.9f * glow),
+                                Color.Transparent,
+                            ),
+                            center = Offset.Zero,
+                            radius = coreR.coerceAtLeast(1f),
+                        )
+                    }
+                    val starBaseDist = FloatArray(FLOATING_STARS.size) { i ->
+                        val star = FLOATING_STARS[i]
+                        kotlin.math.hypot(star.xFraction * size.width - center.x, star.yFraction * size.height - center.y)
+                    }
+                    val starBaseAng = FloatArray(FLOATING_STARS.size) { i ->
+                        val star = FLOATING_STARS[i]
+                        kotlin.math.atan2(
+                            (star.yFraction * size.height - center.y).toDouble(),
+                            (star.xFraction * size.width - center.x).toDouble(),
+                        ).toFloat()
+                    }
+                    val starSwirlOff = FloatArray(FLOATING_STARS.size) { i ->
+                        (swirlFactor * minDim) / (starBaseDist[i] + 100f)
+                    }
+                    val starRadiiPx = FloatArray(FLOATING_STARS.size) { i ->
+                        (FLOATING_STARS[i].size * 1.2f).dp.toPx()
+                    }
 
-        fun blendColor(a: Color, b: Color, t: Float): Color {
-            val clamped = t.coerceIn(0f, 1f)
-            val inv = 1f - clamped
-            return Color(
-                red = a.red * inv + b.red * clamped,
-                green = a.green * inv + b.green * clamped,
-                blue = a.blue * inv + b.blue * clamped,
-                alpha = a.alpha * inv + b.alpha * clamped,
-            )
-        }
+                    onDrawBehind {
+                        val elapsedSeconds = timeMillisState.longValue / 1000f
+                        val time = if (animate) elapsedSeconds else 0f
+                        val baseAng = time * orbitSpeed * 0.6f
 
-        val cores = listOf(
-            Pair(coreCyan, baseAng),
-            Pair(corePurple, baseAng + (2f * Math.PI.toFloat() / 3f)),
-            Pair(coreGold, baseAng + (4f * Math.PI.toFloat() / 3f)),
-        )
+                        fun srHash(seed: Float): Float {
+                            return kotlin.math.abs(kotlin.math.sin(seed * 127.1f + 311.7f) * 43758.5453f) % 1f
+                        }
 
-        val corePts = cores.map { (col, ang) ->
-            Triple(
-                center.x + kotlin.math.cos(ang) * orbitR,
-                center.y + kotlin.math.sin(ang) * orbitR,
-                col,
-            )
-        }
+                        fun blendColor(a: Color, b: Color, t: Float): Color {
+                            val clamped = t.coerceIn(0f, 1f)
+                            val inv = 1f - clamped
+                            return Color(
+                                red = a.red * inv + b.red * clamped,
+                                green = a.green * inv + b.green * clamped,
+                                blue = a.blue * inv + b.blue * clamped,
+                                alpha = a.alpha * inv + b.alpha * clamped,
+                            )
+                        }
 
-        // Swirling background stars
-        FLOATING_STARS.forEachIndexed { i, star ->
-            val seed = i + 1f
-            val sxRaw = star.xFraction * size.width
-            val syRaw = star.yFraction * size.height
-            val dx = sxRaw - center.x
-            val dy = syRaw - center.y
-            val baseDist = kotlin.math.hypot(dx, dy)
-            val baseAngle = kotlin.math.atan2(dy.toDouble(), dx.toDouble()).toFloat()
+                        val c0Ang = baseAng
+                        val c1Ang = baseAng + (2f * Math.PI.toFloat() / 3f)
+                        val c2Ang = baseAng + (4f * Math.PI.toFloat() / 3f)
+                        val c0x = center.x + kotlin.math.cos(c0Ang) * orbitR
+                        val c0y = center.y + kotlin.math.sin(c0Ang) * orbitR
+                        val c1x = center.x + kotlin.math.cos(c1Ang) * orbitR
+                        val c1y = center.y + kotlin.math.sin(c1Ang) * orbitR
+                        val c2x = center.x + kotlin.math.cos(c2Ang) * orbitR
+                        val c2y = center.y + kotlin.math.sin(c2Ang) * orbitR
 
-            val swirlOff = (swirlFactor * minDim) / (baseDist + 100f)
-            val ang = baseAngle + time * 0.08f * orbitSpeed * swirlOff
+                        // Swirling background stars
+                        for (i in FLOATING_STARS.indices) {
+                            val star = FLOATING_STARS[i]
+                            val ang = starBaseAng[i] + time * 0.08f * orbitSpeed * starSwirlOff[i]
+                            val sx = center.x + kotlin.math.cos(ang) * starBaseDist[i]
+                            val sy = center.y + kotlin.math.sin(ang) * starBaseDist[i]
+                            val blink = 0.6f + 0.4f * kotlin.math.sin(time * 1.5f + star.phase)
+                            val starCol = coreOrder[i % 3]
+                            drawCircle(
+                                color = starCol.copy(alpha = (star.size * 0.15f * blink * glow).coerceIn(0f, 1f)),
+                                radius = starRadiiPx[i],
+                                center = Offset(sx, sy),
+                            )
+                        }
 
-            val sx = center.x + kotlin.math.cos(ang) * baseDist
-            val sy = center.y + kotlin.math.sin(ang) * baseDist
+                        // Connective Triangle (Accent Color)
+                        trianglePath.reset()
+                        trianglePath.moveTo(c0x, c0y)
+                        trianglePath.lineTo(c1x, c1y)
+                        trianglePath.lineTo(c2x, c2y)
+                        trianglePath.close()
+                        drawPath(
+                            path = trianglePath,
+                            color = accentColor.copy(alpha = 0.16f * glow),
+                            style = triangleStroke,
+                        )
 
-            val blink = 0.6f + 0.4f * kotlin.math.sin(time * 1.5f + star.phase)
-            val starCol = when (i % 3) {
-                0 -> coreCyan
-                1 -> corePurple
-                else -> coreGold
-            }
-            drawCircle(
-                color = starCol.copy(alpha = (star.size * 0.15f * blink * glow).coerceIn(0f, 1f)),
-                radius = (star.size * 1.2f).dp.toPx(),
-                center = Offset(sx, sy),
-            )
-        }
+                        // Energy Flow Particles
+                        val numParts = (particles * 450).toInt()
+                        for (i in 0 until numParts) {
+                            val seed = i + 1f
+                            val phase = srHash(seed * 1.1f)
+                            val nx = (srHash(seed * 2.2f) + srHash(seed * 3.3f) + srHash(seed * 4.4f) - 1.5f) * 1.5f
+                            val ny = (srHash(seed * 5.5f) + srHash(seed * 6.6f) + srHash(seed * 7.7f) - 1.5f) * 1.5f
+                            val pSize = (0.8f + srHash(seed * 8.8f) * 1.8f).dp.toPx()
+                            val speedMod = 0.7f + srHash(seed * 9.9f) * 0.6f
 
-        // Connective Triangle (Accent Color)
-        trianglePath.reset()
-        trianglePath.moveTo(corePts[0].first, corePts[0].second)
-        trianglePath.lineTo(corePts[1].first, corePts[1].second)
-        trianglePath.lineTo(corePts[2].first, corePts[2].second)
-        trianglePath.close()
-        drawPath(
-            path = trianglePath,
-            color = accentColor.copy(alpha = 0.16f * glow),
-            style = Stroke(width = 1.5f.dp.toPx()),
-        )
+                            val t = (phase + time * energySpeed * 0.4f * speedMod) % 1f
+                            val segment = (t * 3f).toInt().coerceIn(0, 2)
+                            val u = (t * 3f) % 1f
 
-        // Energy Flow Particles
-        val numParts = (particles * 450).toInt()
-        repeat(numParts) { i ->
-            val seed = i + 1f
-            val phase = srHash(seed * 1.1f)
-            val nx = (srHash(seed * 2.2f) + srHash(seed * 3.3f) + srHash(seed * 4.4f) - 1.5f) * 1.5f
-            val ny = (srHash(seed * 5.5f) + srHash(seed * 6.6f) + srHash(seed * 7.7f) - 1.5f) * 1.5f
-            val pSize = (0.8f + srHash(seed * 8.8f) * 1.8f).dp.toPx()
-            val speedMod = 0.7f + srHash(seed * 9.9f) * 0.6f
+                            val x1 = when (segment) {
+                                0 -> c0x
+                                1 -> c1x
+                                else -> c2x
+                            }
+                            val y1 = when (segment) {
+                                0 -> c0y
+                                1 -> c1y
+                                else -> c2y
+                            }
+                            val x2 = when (segment) {
+                                0 -> c1x
+                                1 -> c2x
+                                else -> c0x
+                            }
+                            val y2 = when (segment) {
+                                0 -> c1y
+                                1 -> c2y
+                                else -> c0y
+                            }
 
-            val t = (phase + time * energySpeed * 0.4f * speedMod) % 1f
-            val segment = (t * 3f).toInt()
-            val u = (t * 3f) % 1f
+                            val cpX = center.x + nx * spreadBase
+                            val cpY = center.y + ny * spreadBase
+                            val inv = 1f - u
+                            val px = inv * inv * x1 + 2f * inv * u * cpX + u * u * x2
+                            val py = inv * inv * y1 + 2f * inv * u * cpY + u * u * y2
 
-            val c1 = corePts[segment]
-            val c2 = corePts[(segment + 1) % 3]
+                            val baseCol = coreOrder[if (u > 0.5f) (segment + 1) % 3 else segment]
+                            val finalCol = blendColor(baseCol, accentColor, 0.4f + 0.2f * srHash(seed * 10.1f))
+                            val particleA = (0.2f + 0.8f * kotlin.math.sin(u * Math.PI.toFloat())) * glow
 
-            val cpX = center.x + nx * spreadBase
-            val cpY = center.y + ny * spreadBase
+                            drawCircle(
+                                color = finalCol.copy(alpha = particleA.coerceIn(0f, 1f)),
+                                radius = pSize,
+                                center = Offset(px, py),
+                            )
+                        }
 
-            val inv = 1f - u
-            val px = inv * inv * c1.first + 2f * inv * u * cpX + u * u * c2.first
-            val py = inv * inv * c1.second + 2f * inv * u * cpY + u * u * c2.second
+                        // Draw The 3 Cores (cached radial brushes centered at Zero)
+                        for (idx in 0 until 3) {
+                            val cx = when (idx) {
+                                0 -> c0x
+                                1 -> c1x
+                                else -> c2x
+                            }
+                            val cy = when (idx) {
+                                0 -> c0y
+                                1 -> c1y
+                                else -> c2y
+                            }
+                            withTransform({ translate(cx, cy) }) {
+                                drawCircle(brush = coreHaloBrushes[idx], radius = coreR * 3f, center = Offset.Zero)
+                                drawCircle(brush = coreInnerBrushes[idx], radius = coreR, center = Offset.Zero)
+                            }
+                            drawCircle(
+                                color = Color.Black.copy(alpha = 0.4f * glow),
+                                radius = coreR * 0.4f,
+                                center = Offset(cx, cy),
+                                style = ringStrokeOuter,
+                            )
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.8f * glow),
+                                radius = coreR * 0.2f,
+                                center = Offset(cx, cy),
+                                style = ringStrokeInner,
+                            )
+                        }
 
-            val baseCol = if (u > 0.5f) c2.third else c1.third
-            val finalCol = blendColor(baseCol, accentColor, 0.4f + 0.2f * srHash(seed * 10.1f))
-            val particleA = (0.2f + 0.8f * kotlin.math.sin(u * Math.PI.toFloat())) * glow
-
-            drawCircle(
-                color = finalCol.copy(alpha = particleA.coerceIn(0f, 1f)),
-                radius = pSize,
-                center = Offset(px, py),
-            )
-            drawCircle(
-                color = finalCol.copy(alpha = (particleA * 0.3f).coerceIn(0f, 1f)),
-                radius = pSize * 1.5f,
-                center = Offset(px - (px - cpX) * 0.015f, py - (py - cpY) * 0.015f),
-            )
-        }
-
-        // Draw The 3 Cores
-        corePts.forEach { (cx, cy, col) ->
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        col.copy(alpha = 0.4f * glow),
-                        col.copy(alpha = 0.15f * glow),
-                        col.copy(alpha = 0f),
-                    ),
-                    center = Offset(cx, cy),
-                    radius = coreR * 3f,
-                ),
-                radius = coreR * 3f,
-                center = Offset(cx, cy),
-            )
-
-            val innerCol = blendColor(col, accentColor, 0.35f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 1f * glow),
-                        innerCol.copy(alpha = 0.9f * glow),
-                        innerCol.copy(alpha = 0f),
-                    ),
-                    center = Offset(cx, cy),
-                    radius = coreR,
-                ),
-                radius = coreR,
-                center = Offset(cx, cy),
-            )
-
-            drawCircle(
-                color = Color.Black.copy(alpha = 0.4f * glow),
-                radius = coreR * 0.4f,
-                center = Offset(cx, cy),
-                style = Stroke(width = 1.5f.dp.toPx()),
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.8f * glow),
-                radius = coreR * 0.2f,
-                center = Offset(cx, cy),
-                style = Stroke(width = 0.5f.dp.toPx()),
-            )
-        }
-
-        // Center ambient glow with accent
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    accentColor.copy(alpha = 0.18f * glow),
-                    coreCyan.copy(alpha = 0.04f * glow),
-                    Color.Transparent,
-                ),
-                center = center,
-                radius = orbitR * 1.5f,
-            ),
-            radius = orbitR * 1.5f,
-            center = center,
+                        // Center ambient glow with accent (cached brush)
+                        drawCircle(
+                            brush = centerAmbientBrush,
+                            radius = orbitR * 1.5f,
+                            center = center,
+                        )
+                    }
+                },
         )
     }
 }
@@ -1127,9 +1224,10 @@ private fun AuroraDeepSpaceArchiveBackground(
         )
     }
 
-    Spacer(
-        modifier = Modifier
-            .fillMaxSize()
+    key(colors) {
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
             .drawWithCache {
                 val center = Offset(size.width * 0.5f, size.height * 0.52f)
                 val minDim = size.minDimension
@@ -1278,12 +1376,6 @@ private fun AuroraDeepSpaceArchiveBackground(
                         textPaint.textAlign = Paint.Align.CENTER
                         textPaint.textSize = sizePx
                         textPaint.typeface = typeface
-                        textPaint.setShadowLayer(
-                            sizePx * 0.18f,
-                            0f,
-                            0f,
-                            color.copy(alpha = alpha * 0.35f).toArgb(),
-                        )
 
                         drawContext.canvas.nativeCanvas.save()
                         drawContext.canvas.nativeCanvas.rotate(rotationDeg, position.x, position.y)
@@ -1321,19 +1413,13 @@ private fun AuroraDeepSpaceArchiveBackground(
                             faceDraw.face == "left" ||
                             faceDraw.face == "right"
 
-                        val colorsList = when {
-                            isPageEdge -> bookColors[book.index].first
-                            isSpine -> bookColors[book.index].second
-                            else -> bookColors[book.index].third
+                        val faceFillColor = when {
+                            isPageEdge -> bookColors[book.index].first.getOrElse(1) { scaledPaperShadow }
+                            isSpine -> bookColors[book.index].second.getOrElse(1) { cover }
+                            else -> bookColors[book.index].third.getOrElse(1) { cover }
                         }
 
-                        val brush = Brush.linearGradient(
-                            colors = colorsList,
-                            start = Offset(corners[0].x, corners[0].y),
-                            end = Offset(corners[2].x, corners[2].y),
-                        )
-
-                        drawPath(path = facePath, brush = brush)
+                        drawPath(path = facePath, color = faceFillColor)
                         drawPath(
                             path = facePath,
                             color = if (isPageEdge) {
@@ -1354,7 +1440,7 @@ private fun AuroraDeepSpaceArchiveBackground(
 
                         if (isPageEdge) {
                             val longest = if (faceWidthPx > faceHeightPx) faceWidthPx else faceHeightPx
-                            val count = kotlin.math.max(6, (longest / pageStepPx).toInt())
+                            val count = kotlin.math.max(3, kotlin.math.min(5, (longest / pageStepPx).toInt()))
                             val lineColor = archiveWhite.copy(alpha = 0.08f + 0.04f * near)
                             repeat(count + 1) { i ->
                                 val t = i / count.toFloat()
@@ -1525,7 +1611,8 @@ private fun AuroraDeepSpaceArchiveBackground(
                     )
                 }
             },
-    )
+        )
+    }
 }
 
 @Composable
@@ -1599,9 +1686,10 @@ private fun AuroraShadowRealmBackground(
         }
     }
 
-    Spacer(
-        modifier = Modifier
-            .fillMaxSize()
+    key(colors) {
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
             .drawWithCache {
                 val center = Offset(size.width * 0.5f, size.height * 0.50f)
                 val minDim = size.minDimension
@@ -1761,35 +1849,115 @@ private fun AuroraShadowRealmBackground(
                     (0.25f + 0.45f * particleNear[i]) * gravityPull
                 }
 
-                // Cache static cinematic grain once per layout size so 33ms redraws do 1 blit instead of 350 drawRects.
-                val grainW = size.width.toInt().coerceIn(1, 512)
-                val grainH = size.height.toInt().coerceIn(1, 512)
-                val grainBitmap = if (size.width >= 1f && size.height >= 1f) {
-                    val bmp = ImageBitmap(grainW, grainH)
-                    val grainCanvas = androidx.compose.ui.graphics.Canvas(bmp)
+                val voidGlowBrush = Brush.radialGradient(
+                    colors = listOf(
+                        ghostLight.copy(alpha = 0.25f * lightThemeRealmBoost),
+                        shadowViolet.copy(alpha = 0.12f * lightThemeRealmBoost),
+                        realmAccent.copy(alpha = 0.05f * lightThemeRealmBoost),
+                        Color.Transparent,
+                    ),
+                    center = center,
+                    radius = (holeRadius * 5.8f).coerceAtLeast(1f),
+                )
+                val photonRingBrush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        photonWhite.copy(alpha = 0.55f * ringStrength * lightThemeRealmBoost),
+                        ghostLight.copy(alpha = 0.35f * ringStrength * lightThemeRealmBoost),
+                        shadowViolet.copy(alpha = 0.15f * ringStrength * lightThemeRealmBoost),
+                        realmAccent.copy(alpha = 0.05f * ringStrength * lightThemeRealmBoost),
+                        Color.Transparent,
+                    ),
+                    center = center,
+                    radius = (holeRadius * 1.45f).coerceAtLeast(1f),
+                )
+
+                // Cache static volumetric arcs, accretion ovals, event horizon halo, and cinematic grain once per layout size
+                // so animation ticks blit 1 backdrop ImageBitmap instead of redrawing ~40 heavy gradient paths/ovals per tick.
+                val backdropScale = if (size.width >= 1f) (540f / size.width).coerceIn(0.35f, 1f) else 1f
+                val backdropW = (size.width * backdropScale).toInt().coerceIn(1, 540)
+                val backdropH = (size.height * backdropScale).toInt().coerceIn(1, 1400)
+                val staticBackdropBitmap = if (size.width >= 1f && size.height >= 1f) {
+                    val bmp = ImageBitmap(backdropW, backdropH)
+                    val bmpCanvas = androidx.compose.ui.graphics.Canvas(bmp)
                     val grainPaint = androidx.compose.ui.graphics.Paint()
-                    val grainScaleX = grainW.toFloat() / size.width.coerceAtLeast(1f)
-                    val grainScaleY = grainH.toFloat() / size.height.coerceAtLeast(1f)
-                    val grainBoxW = (1.5f.dp.toPx() * grainScaleX).coerceAtLeast(1f)
-                    val grainBoxH = (1.5f.dp.toPx() * grainScaleY).coerceAtLeast(1f)
-                    val grainCount = 350
-                    for (i in 0 until grainCount) {
-                        val seed = i + 1f
-                        val gx = grainW * srHash(seed * 7.1f)
-                        val gy = grainH * srHash(seed * 8.3f)
-                        val gTone = srHash(seed * 9.5f)
-                        val gColor = when {
-                            gTone > 0.6f -> shadowViolet
-                            gTone > 0.3f -> realmAccent
-                            else -> photonWhite
+                    val grainBoxW = 1.5f.dp.toPx().coerceAtLeast(1f)
+                    val grainBoxH = 1.5f.dp.toPx().coerceAtLeast(1f)
+                    val drawScope = CanvasDrawScope()
+                    val sx = backdropW.toFloat() / size.width.coerceAtLeast(1f)
+                    val sy = backdropH.toFloat() / size.height.coerceAtLeast(1f)
+                    drawScope.draw(
+                        density = this@drawWithCache,
+                        layoutDirection = layoutDirection,
+                        canvas = bmpCanvas,
+                        size = Size(backdropW.toFloat(), backdropH.toFloat()),
+                    ) {
+                        scale(scaleX = sx, scaleY = sy, pivot = Offset.Zero) {
+                            drawCircle(
+                                brush = voidGlowBrush,
+                                radius = holeRadius * 5.8f,
+                                center = center,
+                            )
+                            for (layer in 0 until 10) {
+                                populateLensPath(lensPath, upperArcRadii[layer], upperArcHeights[layer], -1f)
+                                drawPath(
+                                    path = lensPath,
+                                    brush = upperArcBrush,
+                                    alpha = upperArcAlphas[layer],
+                                    style = upperArcStrokes[layer],
+                                )
+                            }
+                            for (layer in 0 until 7) {
+                                populateLensPath(lensPath, lowerArcRadii[layer], lowerArcHeights[layer], 1f)
+                                drawPath(
+                                    path = lensPath,
+                                    brush = lowerArcBrush,
+                                    alpha = lowerArcAlphas[layer],
+                                    style = lowerArcStrokes[layer],
+                                )
+                            }
+                            for (i in 0 until 22) {
+                                val diskBrush = diskBrushes[i] ?: continue
+                                val halfW = diskHalfWidth[i]
+                                val halfH = diskHalfHeight[i]
+                                drawOval(
+                                    brush = diskBrush,
+                                    topLeft = Offset(center.x - halfW, diskY[i] - halfH),
+                                    size = Size(halfW * 2f, halfH * 2f),
+                                    alpha = diskAlpha[i],
+                                )
+                            }
+                            drawCircle(
+                                brush = eventHorizonBrush,
+                                radius = holeRadius * 1.4f,
+                                center = center,
+                            )
+                            drawCircle(
+                                color = voidBlack.copy(alpha = horizonCoreAlpha),
+                                radius = holeRadius * 0.93f,
+                                center = center,
+                            )
+                            val grainCount = 260
+                            for (i in 0 until grainCount) {
+                                val seed = i + 1f
+                                val gx = size.width * srHash(seed * 7.1f)
+                                val gy = size.height * srHash(seed * 8.3f)
+                                val gTone = srHash(seed * 9.5f)
+                                val gColor = when {
+                                    gTone > 0.6f -> shadowViolet
+                                    gTone > 0.3f -> realmAccent
+                                    else -> photonWhite
+                                }
+                                grainPaint.color = gColor.copy(alpha = 0.025f + 0.02f * srHash(seed * 2.4f))
+                                drawContext.canvas.drawRect(gx, gy, gx + grainBoxW, gy + grainBoxH, grainPaint)
+                            }
                         }
-                        grainPaint.color = gColor.copy(alpha = 0.025f + 0.02f * srHash(seed * 2.4f))
-                        grainCanvas.drawRect(gx, gy, gx + grainBoxW, gy + grainBoxH, grainPaint)
                     }
                     bmp
                 } else {
                     null
                 }
+                val dstSize = IntSize(size.width.toInt().coerceAtLeast(1), size.height.toInt().coerceAtLeast(1))
 
                 onDrawBehind {
                     val elapsedSeconds = timeMillisState.longValue / 1000f
@@ -1797,24 +1965,16 @@ private fun AuroraShadowRealmBackground(
                     val pulse = if (animate) 0.85f + 0.15f * kotlin.math.sin(pulseProgress) else 0.85f
                     val time = if (animate) elapsedSeconds else 0f
 
-                    // 1) Deep Void Glow
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                ghostLight.copy(alpha = 0.25f * pulse * lightThemeRealmBoost),
-                                shadowViolet.copy(alpha = 0.12f * lightThemeRealmBoost),
-                                realmAccent.copy(alpha = 0.05f * lightThemeRealmBoost),
-                                Color.Transparent,
-                            ),
-                            center = center,
-                            radius = (holeRadius * 5.8f).coerceAtLeast(1f),
-                        ),
-                        radius = holeRadius * 5.8f,
-                        center = center,
-                    )
+                    // 1) Blit cached volumetric cosmos, lensed arcs, accretion plane & film grain
+                    if (staticBackdropBitmap != null) {
+                        drawImage(
+                            image = staticBackdropBitmap,
+                            dstSize = dstSize,
+                        )
+                    }
 
-                    // 2) Background stars: orbital swirl
-                    for (i in starSpecs.indices) {
+                    // 2) Background stars: orbital swirl (strided for crisp 20fps mobile efficiency)
+                    for (i in starSpecs.indices step 2) {
                         val spec = starSpecs[i]
                         val near = starNear[i]
                         val theta = spec.theta0 + time * starOmega[i]
@@ -1833,46 +1993,8 @@ private fun AuroraShadowRealmBackground(
                         }
                     }
 
-                    // 3) Lensed upper and lower arcs (Volumetric Plasma Glow)
-                    for (layer in 0 until 10) {
-                        populateLensPath(lensPath, upperArcRadii[layer], upperArcHeights[layer], -1f)
-                        drawPath(
-                            path = lensPath,
-                            brush = upperArcBrush,
-                            alpha = upperArcAlphas[layer],
-                            style = upperArcStrokes[layer],
-                        )
-                    }
-
-                    for (layer in 0 until 7) {
-                        populateLensPath(lensPath, lowerArcRadii[layer], lowerArcHeights[layer], 1f)
-                        drawPath(
-                            path = lensPath,
-                            brush = lowerArcBrush,
-                            alpha = lowerArcAlphas[layer],
-                            style = lowerArcStrokes[layer],
-                        )
-                    }
-
-                    // 4) Continuous accretion plane - Organically breathing and volumetric
-                    for (i in 0 until 22) {
-                        val diskBrush = diskBrushes[i] ?: continue
-                        val wobble = (
-                            kotlin.math.sin(i * 0.5f + time * realmSpeed * 0.7f) +
-                                kotlin.math.cos(i * 0.9f - time * realmSpeed * 1.3f) * 0.5f
-                            ) * diskWobbleAmp
-                        val halfW = diskHalfWidth[i]
-                        val halfH = diskHalfHeight[i]
-                        drawOval(
-                            brush = diskBrush,
-                            topLeft = Offset(center.x - halfW, diskY[i] + wobble - halfH),
-                            size = androidx.compose.ui.geometry.Size(halfW * 2f, halfH * 2f),
-                            alpha = diskAlpha[i],
-                        )
-                    }
-
-                    // 5) Local particles (dust)
-                    for (i in particleSpecs.indices) {
+                    // 3) Local particles (dust)
+                    for (i in particleSpecs.indices step 2) {
                         val spec = particleSpecs[i]
                         val orbitRadius = particleOrbitRadius[i]
                         val theta = spec.theta0 - time * particleOmega[i]
@@ -1891,50 +2013,23 @@ private fun AuroraShadowRealmBackground(
 
                             drawCircle(
                                 color = particleColor.copy(alpha = particleColor.alpha * 0.35f),
-                                radius = dotRadius * 3.2f,
+                                radius = dotRadius * 2.8f,
                                 center = pos,
                             )
                             drawCircle(
-                                color = particleColor,
+                                color = photonWhite.copy(alpha = (alpha * 0.72f).coerceAtMost(0.9f)),
                                 radius = dotRadius,
-                                center = pos,
-                            )
-                            drawCircle(
-                                color = photonWhite.copy(alpha = alpha * 0.45f),
-                                radius = dotRadius * 0.42f,
                                 center = pos,
                             )
                         }
                     }
 
-                    // 6) Event horizon: true black singularity with deep soft shadow edge
+                    // 4) Continuous photon ring + secondary rim (cached brush with animated pulse alpha)
                     drawCircle(
-                        brush = eventHorizonBrush,
-                        radius = holeRadius * 1.4f,
-                        center = center,
-                    )
-                    drawCircle(
-                        color = voidBlack.copy(alpha = horizonCoreAlpha),
-                        radius = holeRadius * 0.93f,
-                        center = center,
-                    )
-
-                    // 7) Continuous photon ring + secondary rim with intense cinematic glow
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                photonWhite.copy(alpha = 0.55f * ringStrength * pulse * lightThemeRealmBoost),
-                                ghostLight.copy(alpha = 0.35f * ringStrength * lightThemeRealmBoost),
-                                shadowViolet.copy(alpha = 0.15f * ringStrength * lightThemeRealmBoost),
-                                realmAccent.copy(alpha = 0.05f * ringStrength * lightThemeRealmBoost),
-                                Color.Transparent,
-                            ),
-                            center = center,
-                            radius = (holeRadius * 1.45f).coerceAtLeast(1f),
-                        ),
+                        brush = photonRingBrush,
                         radius = holeRadius * 1.45f,
                         center = center,
+                        alpha = pulse,
                     )
                     drawCircle(
                         color = photonWhite.copy(alpha = 0.75f * ringStrength * pulse * lightThemeRealmBoost),
@@ -1949,7 +2044,7 @@ private fun AuroraShadowRealmBackground(
                         style = ringStroke2,
                     )
 
-                    // 8) A very thin front disk glint, organic wobble
+                    // 5) Thin front disk glint, organic wobble
                     val frontWobble = kotlin.math.sin(time * realmSpeed * 1.2f) * frontWobbleAmp
                     drawLine(
                         brush = frontGlintBrush,
@@ -1958,20 +2053,10 @@ private fun AuroraShadowRealmBackground(
                         strokeWidth = frontStrokeWidth,
                         cap = StrokeCap.Round,
                     )
-
-                    // 9) Cinematic Grain Overlay (cached bitmap blit)
-                    if (grainBitmap != null && size.width >= 1f && size.height >= 1f) {
-                        drawImage(
-                            image = grainBitmap,
-                            dstSize = IntSize(
-                                size.width.toInt().coerceAtLeast(1),
-                                size.height.toInt().coerceAtLeast(1),
-                            ),
-                        )
-                    }
                 }
             },
-    )
+        )
+    }
 }
 
 @Composable
@@ -1980,7 +2065,7 @@ private fun AuroraNeonOrbitBackground(
     animate: Boolean,
 ) {
     val timeMillisState = rememberAuroraSpecialClockState(animate)
-    val steps = 48
+    val steps = 36
     val ringsCount = 8
     val rings = remember(colors) {
         val cyan = Color(0xFF49E6FF)
@@ -2028,313 +2113,375 @@ private fun AuroraNeonOrbitBackground(
     }
     val packetComparator = remember { compareBy<NeonPacket> { it.z } }
 
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val elapsedSeconds = timeMillisState.longValue / 1000f
-        val center = Offset(size.width * 0.5f, size.height * 0.5f)
-        val minDim = size.minDimension
-        val time = if (animate) elapsedSeconds else 0f
+    key(colors) {
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                    val minDim = size.minDimension
+                    val sphereScale = 0.90f
+                    val spinSpeed = 0.11f
+                    val packetDensity = 0.19f
+                    val dataSpeed = 0.53f * 0.35f
+                    val cameraPreset = 0.45f
+                    val coreSize = 0.93f
+                    val coreGlow = if (colors.isDark) 0.62f else 0.50f
+                    val glowStrength = if (colors.isDark) 0.55f else 0.74f
+                    val accentStrength = 0.57f
+                    val themeLineBoost = if (colors.isDark) 1f else 2.05f
+                    val themePacketBoost = if (colors.isDark) 1f else 1.45f
+                    val themeCoreInkAlpha = if (colors.isDark) 0.78f else 0.22f
 
-        // NEON_DYSON_V1 preset from the approved HTML prototype.
-        val sphereScale = 0.90f
-        val spinSpeed = 0.11f
-        val packetDensity = 0.19f
-        val dataSpeed = 0.53f * 0.35f // 65% slower packet motion.
-        val cameraPreset = 0.45f
-        val coreSize = 0.93f
-        val coreGlow = if (colors.isDark) 0.62f else 0.50f
-        val glowStrength = if (colors.isDark) 0.55f else 0.74f
-        val accentStrength = 0.57f
-        val themeLineBoost = if (colors.isDark) 1f else 2.05f
-        val themePacketBoost = if (colors.isDark) 1f else 1.45f
-        val themeCoreInkAlpha = if (colors.isDark) 0.78f else 0.22f
+                    val cyan = Color(0xFF49E6FF)
+                    val purple = Color(0xFF9B8CFF)
+                    val gold = Color(0xFFFFD36E)
+                    val pink = Color(0xFFFF5BD0)
+                    val white = Color(0xFFEAFDFF)
+                    val accentColor = colors.accent
 
-        val cyan = Color(0xFF49E6FF)
-        val purple = Color(0xFF9B8CFF)
-        val gold = Color(0xFFFFD36E)
-        val pink = Color(0xFFFF5BD0)
-        val white = Color(0xFFEAFDFF)
-        val accentColor = colors.accent
+                    val scale = minDim * 0.40f * sphereScale
+                    val camDist = cameraPreset * 3f + 1f
+                    val coreRadius = coreSize * minDim * 0.07f
+                    val reactorGlow = coreGlow * glowStrength
 
-        fun neonPacketColor(seed: Float): Color {
-            val orbitIndex = (seed / 17.3f).toInt() % 4
-            return when (orbitIndex) {
-                0 -> blendColor(accentColor, white, 0.14f)
-                1 -> blendColor(cyan, accentColor, 0.10f)
-                2 -> blendColor(purple, white, 0.08f)
-                else -> blendColor(gold, accentColor, 0.16f)
-            }
-        }
+                    val backdropGlowBrush = Brush.radialGradient(
+                        colors = listOf(
+                            purple.copy(alpha = 0.05f * glowStrength * themeLineBoost),
+                            cyan.copy(alpha = 0.02f * glowStrength * themeLineBoost),
+                            Color.Transparent,
+                        ),
+                        center = center,
+                        radius = (scale * 1.20f).coerceAtLeast(1f),
+                    )
+                    val reactorOuterBrush = Brush.radialGradient(
+                        colors = listOf(
+                            white.copy(alpha = 0.42f * reactorGlow),
+                            gold.copy(alpha = 0.26f * reactorGlow),
+                            accentColor.copy(alpha = 0.12f * reactorGlow),
+                            Color.Transparent,
+                        ),
+                        center = center,
+                        radius = (coreRadius * 2.7f).coerceAtLeast(1f),
+                    )
+                    val reactorWideBrush = Brush.radialGradient(
+                        colors = listOf(
+                            gold.copy(alpha = 0.10f * reactorGlow),
+                            pink.copy(alpha = 0.07f * reactorGlow * accentStrength),
+                            cyan.copy(alpha = 0.035f * reactorGlow),
+                            Color.Transparent,
+                        ),
+                        center = center,
+                        radius = (coreRadius * 5.2f).coerceAtLeast(1f),
+                    )
+                    val reactorInnerBrush = Brush.radialGradient(
+                        colors = listOf(
+                            white.copy(alpha = 0.55f * reactorGlow),
+                            gold.copy(alpha = 0.36f * reactorGlow),
+                            blendColor(pink, accentColor, accentStrength * 0.35f).copy(alpha = 0.16f * reactorGlow),
+                            Color(0xFF2A2140).copy(alpha = themeCoreInkAlpha),
+                            cyan.copy(alpha = 0.22f * reactorGlow),
+                        ),
+                        center = center,
+                        radius = (coreRadius * 1.25f).coerceAtLeast(1f),
+                    )
+                    val ringStroke1 = Stroke(width = 0.8f.dp.toPx())
+                    val ringStroke2 = Stroke(width = 0.7f.dp.toPx())
 
-        val scale = minDim * 0.40f * sphereScale
-        val camDist = cameraPreset * 3f + 1f
+                    onDrawBehind {
+                        val elapsedSeconds = timeMillisState.longValue / 1000f
+                        val time = if (animate) elapsedSeconds else 0f
 
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    purple.copy(alpha = 0.05f * glowStrength * themeLineBoost),
-                    cyan.copy(alpha = 0.02f * glowStrength * themeLineBoost),
-                    Color.Transparent,
-                ),
-                center = center,
-                radius = scale * 1.20f,
-            ),
-            radius = scale * 1.20f,
-            center = center,
+                        fun neonPacketColor(seed: Float): Color {
+                            val orbitIndex = (seed / 17.3f).toInt() % 4
+                            return when (orbitIndex) {
+                                0 -> blendColor(accentColor, white, 0.14f)
+                                1 -> blendColor(cyan, accentColor, 0.10f)
+                                2 -> blendColor(purple, white, 0.08f)
+                                else -> blendColor(gold, accentColor, 0.16f)
+                            }
+                        }
+
+                        drawCircle(
+                            brush = backdropGlowBrush,
+                            radius = scale * 1.20f,
+                            center = center,
+                        )
+
+                        // Populate segment pool
+                        var segmentIndex = 0
+                        rings.forEach { ring ->
+                            val ringTime = time * spinSpeed
+                            val pitchNow = ring.pitchBase + ringTime * ring.spinPitch
+                            val yawNow = ring.yawBase + ringTime * ring.spinYaw
+                            val rollNow = ring.rollBase
+                            val ringRadius = ring.radiusFraction * scale
+
+                            val cr = kotlin.math.cos(rollNow)
+                            val sr = kotlin.math.sin(rollNow)
+                            val cp = kotlin.math.cos(pitchNow)
+                            val sp = kotlin.math.sin(pitchNow)
+                            val cy = kotlin.math.cos(yawNow)
+                            val sy = kotlin.math.sin(yawNow)
+
+                            val rx0 = ringRadius * cr
+                            val ry0 = ringRadius * sr
+                            val py0 = ry0 * cp
+                            val pz0 = ry0 * sp
+                            val firstX = rx0 * cy - pz0 * sy
+                            val firstY = py0
+                            val firstZ = rx0 * sy + pz0 * cy
+
+                            var prevX = firstX
+                            var prevY = firstY
+                            var prevZ = firstZ
+
+                            for (j in 1..steps) {
+                                val theta = (j % steps / steps.toFloat()) * Math.PI.toFloat() * 2f
+                                val currX: Float
+                                val currY: Float
+                                val currZ: Float
+                                if (j == steps) {
+                                    currX = firstX
+                                    currY = firstY
+                                    currZ = firstZ
+                                } else {
+                                    val lx = kotlin.math.cos(theta) * ringRadius
+                                    val ly = kotlin.math.sin(theta) * ringRadius
+                                    val rx = lx * cr - ly * sr
+                                    val ry = lx * sr + ly * cr
+                                    val py = ry * cp
+                                    val pz = ry * sp
+                                    currX = rx * cy - pz * sy
+                                    currY = py
+                                    currZ = rx * sy + pz * cy
+                                }
+
+                                if (segmentIndex < segmentPool.size) {
+                                    val seg = segmentPool[segmentIndex++]
+                                    seg.x1 = prevX
+                                    seg.y1 = prevY
+                                    seg.z1 = prevZ
+                                    seg.x2 = currX
+                                    seg.y2 = currY
+                                    seg.z2 = currZ
+                                    seg.z = (prevZ + currZ) * 0.5f
+                                    seg.color = ring.color
+                                    seg.alphaMod = 1f
+                                    seg.widthMod = 1f
+                                }
+
+                                prevX = currX
+                                prevY = currY
+                                prevZ = currZ
+                            }
+                        }
+
+                        // Populate packet pool
+                        var packetIndex = 0
+                        rings.forEach { ring ->
+                            val ringTime = time * spinSpeed
+                            val pitchNow = ring.pitchBase + ringTime * ring.spinPitch
+                            val yawNow = ring.yawBase + ringTime * ring.spinYaw
+                            val rollNow = ring.rollBase
+                            val ringRadius = ring.radiusFraction * scale
+
+                            val cr = kotlin.math.cos(rollNow)
+                            val sr = kotlin.math.sin(rollNow)
+                            val cp = kotlin.math.cos(pitchNow)
+                            val sp = kotlin.math.sin(pitchNow)
+                            val cy = kotlin.math.cos(yawNow)
+                            val sy = kotlin.math.sin(yawNow)
+
+                            val packetCount = (packetDensity * 15f * ring.radiusFraction).toInt().coerceAtLeast(1)
+                            repeat(packetCount) { k ->
+                                val pSeed = ring.seed + k * 11.1f
+                                var packetSpeed = (0.5f + srHash(pSeed) * 1.5f) * dataSpeed
+                                if (srHash(pSeed * 2f) > 0.5f) packetSpeed *= -1f
+                                var currentTheta =
+                                    (srHash(pSeed * 3f) * Math.PI.toFloat() * 2f + time * packetSpeed) %
+                                        (Math.PI.toFloat() * 2f)
+                                if (currentTheta < 0f) currentTheta += Math.PI.toFloat() * 2f
+
+                                val lx = kotlin.math.cos(currentTheta) * ringRadius
+                                val ly = kotlin.math.sin(currentTheta) * ringRadius
+
+                                val rx = lx * cr - ly * sr
+                                val ry = lx * sr + ly * cr
+
+                                val py = ry * cp
+                                val pz = ry * sp
+
+                                val ox = rx * cy - pz * sy
+                                val oy = py
+                                val oz = rx * sy + pz * cy
+
+                                if (packetIndex < packetPool.size) {
+                                    val packet = packetPool[packetIndex++]
+                                    packet.x = ox
+                                    packet.y = oy
+                                    packet.z = oz
+                                    packet.color = neonPacketColor(ring.seed)
+                                    packet.sizeMod = 0.82f + srHash(pSeed * 4f) * 0.36f
+                                }
+                            }
+                        }
+
+                        val activeSegments = segmentPool.subList(0, segmentIndex)
+                        activeSegments.sortWith(segmentComparator)
+
+                        val activePackets = packetPool.subList(0, packetIndex)
+                        activePackets.sortWith(packetComparator)
+
+                        fun drawNeonSegment(segment: NeonSegment) {
+                            val cameraScale = camDist * scale
+                            val cz1 = (segment.z1 + cameraScale).coerceAtLeast(0.01f)
+                            val p1p = cameraScale / cz1
+                            val p1x = center.x + segment.x1 * p1p
+                            val p1y = center.y - segment.y1 * p1p
+
+                            val cz2 = (segment.z2 + cameraScale).coerceAtLeast(0.01f)
+                            val p2p = cameraScale / cz2
+                            val p2x = center.x + segment.x2 * p2p
+                            val p2y = center.y - segment.y2 * p2p
+
+                            val pMid = (p1p + p2p) * 0.5f
+                            val width = pMid * segment.widthMod
+                            val depthAlpha = ((pMid - 0.3f) * 1.2f).coerceIn(0.05f, 1f)
+                            val alpha = depthAlpha * glowStrength * segment.alphaMod * 0.12f * themeLineBoost
+                            if (alpha < 0.01f) return
+                            drawLine(
+                                color = segment.color.copy(alpha = alpha.coerceIn(0f, 1f)),
+                                start = Offset(p1x, p1y),
+                                end = Offset(p2x, p2y),
+                                strokeWidth = width.dp.toPx(),
+                                cap = StrokeCap.Butt,
+                            )
+                        }
+
+                        fun drawNeonPacket(packet: NeonPacket) {
+                            val cameraScale = camDist * scale
+                            val cz = (packet.z + cameraScale).coerceAtLeast(0.01f)
+                            val pP = cameraScale / cz
+                            val pX = center.x + packet.x * pP
+                            val pY = center.y - packet.y * pP
+
+                            val depthAlpha = ((pP - 0.3f) * 1.2f).coerceIn(0.08f, 1f)
+                            val alpha = (depthAlpha * glowStrength * 0.78f * themePacketBoost).coerceIn(0f, 1f)
+                            if (alpha < 0.01f) return
+
+                            val radius = (pP * 2.35f * packet.sizeMod).dp.toPx()
+                            val centerPoint = Offset(pX, pY)
+
+                            drawCircle(
+                                color = packet.color.copy(alpha = alpha * 0.42f),
+                                radius = radius * 2.0f,
+                                center = centerPoint,
+                            )
+                            drawCircle(
+                                color = white.copy(alpha = alpha * 0.72f),
+                                radius = radius * 0.65f,
+                                center = centerPoint,
+                            )
+                        }
+
+                        activeSegments.forEach { if (it.z >= 0f) drawNeonSegment(it) }
+                        activePackets.forEach { if (it.z >= 0f) drawNeonPacket(it) }
+
+                        if (coreRadius > 0.5f) {
+                            drawCircle(brush = reactorOuterBrush, radius = coreRadius * 2.7f, center = center)
+                            drawCircle(brush = reactorWideBrush, radius = coreRadius * 5.2f, center = center)
+                            drawCircle(brush = reactorInnerBrush, radius = coreRadius * 1.25f, center = center)
+                            withTransform({ rotate(time * 10.3f, pivot = center) }) {
+                                drawCircle(
+                                    color = white.copy(alpha = 0.16f * reactorGlow),
+                                    radius = coreRadius * 1.75f,
+                                    center = center,
+                                    style = ringStroke1,
+                                )
+                            }
+                            withTransform({ rotate(-time * 17.8f, pivot = center) }) {
+                                drawCircle(
+                                    color = cyan.copy(alpha = 0.12f * reactorGlow),
+                                    radius = coreRadius * 1.15f,
+                                    center = center,
+                                    style = ringStroke2,
+                                )
+                            }
+                        }
+
+                        activeSegments.forEach { if (it.z < 0f) drawNeonSegment(it) }
+                        activePackets.forEach { if (it.z < 0f) drawNeonPacket(it) }
+                    }
+                },
         )
+    }
+}
 
-        // Populate segment pool
-        var segmentIndex = 0
-        rings.forEach { ring ->
-            val ringTime = time * spinSpeed
-            val pitchNow = ring.pitchBase + ringTime * ring.spinPitch
-            val yawNow = ring.yawBase + ringTime * ring.spinYaw
-            val rollNow = ring.rollBase
-            val ringRadius = ring.radiusFraction * scale
+@Composable
+private fun AuroraVeilBackground(
+    colors: eu.kanade.presentation.theme.AuroraColors,
+    animate: Boolean,
+) {
+    val timeMillisState = rememberAuroraSpecialClockState(animate)
+    key(colors) {
+        Spacer(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val width = size.width.coerceAtLeast(1f)
+                    val height = size.height.coerceAtLeast(1f)
+                    val curtainOneBrush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            colors.accent.copy(alpha = if (colors.isDark) 0.18f else 0.11f),
+                            colors.glowEffect.copy(alpha = if (colors.isDark) 0.14f else 0.08f),
+                            Color.Transparent,
+                        ),
+                        start = Offset(0f, height * 0.15f),
+                        end = Offset(width, height * 0.55f),
+                    )
+                    val curtainTwoBrush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            colors.accentVariant.copy(alpha = if (colors.isDark) 0.15f else 0.09f),
+                            colors.progressCyan.copy(alpha = if (colors.isDark) 0.10f else 0.06f),
+                            Color.Transparent,
+                        ),
+                        start = Offset(width * 0.1f, height * 0.72f),
+                        end = Offset(width * 0.95f, height * 0.28f),
+                    )
+                    val starColor = colors.glowEffect
+                    val starAccent = colors.accent
 
-            val cr = kotlin.math.cos(rollNow)
-            val sr = kotlin.math.sin(rollNow)
-            val cp = kotlin.math.cos(pitchNow)
-            val sp = kotlin.math.sin(pitchNow)
-            val cy = kotlin.math.cos(yawNow)
-            val sy = kotlin.math.sin(yawNow)
+                    onDrawBehind {
+                        val ms = if (animate) timeMillisState.longValue else 0L
+                        val driftOneY = auroraPingPong(ms, 7000L, -height * 0.05f, height * 0.06f)
+                        val driftTwoX = auroraPingPong(ms, 9000L, -width * 0.06f, width * 0.06f)
 
-            // Compute for theta = 0
-            val rx0 = ringRadius * cr
-            val ry0 = ringRadius * sr
-            val py0 = ry0 * cp
-            val pz0 = ry0 * sp
-            val firstX = rx0 * cy - pz0 * sy
-            val firstY = py0
-            val firstZ = rx0 * sy + pz0 * cy
+                        withTransform({ translate(0f, driftOneY) }) {
+                            drawRect(brush = curtainOneBrush)
+                        }
+                        withTransform({ translate(driftTwoX, -driftOneY * 0.6f) }) {
+                            drawRect(brush = curtainTwoBrush)
+                        }
 
-            var prevX = firstX
-            var prevY = firstY
-            var prevZ = firstZ
-
-            for (j in 1..steps) {
-                val theta = (j % steps / steps.toFloat()) * Math.PI.toFloat() * 2f
-                val currX: Float
-                val currY: Float
-                val currZ: Float
-                if (j == steps) {
-                    currX = firstX
-                    currY = firstY
-                    currZ = firstZ
-                } else {
-                    val lx = kotlin.math.cos(theta) * ringRadius
-                    val ly = kotlin.math.sin(theta) * ringRadius
-                    val rx = lx * cr - ly * sr
-                    val ry = lx * sr + ly * cr
-                    val py = ry * cp
-                    val pz = ry * sp
-                    currX = rx * cy - pz * sy
-                    currY = py
-                    currZ = rx * sy + pz * cy
-                }
-
-                val seg = segmentPool[segmentIndex++]
-                seg.x1 = prevX
-                seg.y1 = prevY
-                seg.z1 = prevZ
-                seg.x2 = currX
-                seg.y2 = currY
-                seg.z2 = currZ
-                seg.z = (prevZ + currZ) * 0.5f
-                seg.color = ring.color
-                seg.alphaMod = 1f
-                seg.widthMod = 1f
-
-                prevX = currX
-                prevY = currY
-                prevZ = currZ
-            }
-        }
-
-        // Populate packet pool
-        var packetIndex = 0
-        rings.forEach { ring ->
-            val ringTime = time * spinSpeed
-            val pitchNow = ring.pitchBase + ringTime * ring.spinPitch
-            val yawNow = ring.yawBase + ringTime * ring.spinYaw
-            val rollNow = ring.rollBase
-            val ringRadius = ring.radiusFraction * scale
-
-            val cr = kotlin.math.cos(rollNow)
-            val sr = kotlin.math.sin(rollNow)
-            val cp = kotlin.math.cos(pitchNow)
-            val sp = kotlin.math.sin(pitchNow)
-            val cy = kotlin.math.cos(yawNow)
-            val sy = kotlin.math.sin(yawNow)
-
-            val packetCount = (packetDensity * 15f * ring.radiusFraction).toInt().coerceAtLeast(1)
-            repeat(packetCount) { k ->
-                val pSeed = ring.seed + k * 11.1f
-                var packetSpeed = (0.5f + srHash(pSeed) * 1.5f) * dataSpeed
-                if (srHash(pSeed * 2f) > 0.5f) packetSpeed *= -1f
-                var currentTheta =
-                    (srHash(pSeed * 3f) * Math.PI.toFloat() * 2f + time * packetSpeed) %
-                        (Math.PI.toFloat() * 2f)
-                if (currentTheta < 0f) currentTheta += Math.PI.toFloat() * 2f
-
-                val lx = kotlin.math.cos(currentTheta) * ringRadius
-                val ly = kotlin.math.sin(currentTheta) * ringRadius
-
-                val rx = lx * cr - ly * sr
-                val ry = lx * sr + ly * cr
-
-                val py = ry * cp
-                val pz = ry * sp
-
-                val ox = rx * cy - pz * sy
-                val oy = py
-                val oz = rx * sy + pz * cy
-
-                if (packetIndex < packetPool.size) {
-                    val packet = packetPool[packetIndex++]
-                    packet.x = ox
-                    packet.y = oy
-                    packet.z = oz
-                    packet.color = neonPacketColor(ring.seed)
-                    packet.sizeMod = 0.82f + srHash(pSeed * 4f) * 0.36f
-                }
-            }
-        }
-
-        // Sort Pools In-Place (zero allocations)
-        val activeSegments = segmentPool.subList(0, segmentIndex)
-        activeSegments.sortWith(segmentComparator)
-
-        val activePackets = packetPool.subList(0, packetIndex)
-        activePackets.sortWith(packetComparator)
-
-        // Inline drawing functions to avoid local method allocations
-        fun drawNeonSegment(segment: NeonSegment) {
-            val cameraScale = camDist * scale
-            val cz1 = (segment.z1 + cameraScale).coerceAtLeast(0.01f)
-            val p1p = cameraScale / cz1
-            val p1x = center.x + segment.x1 * p1p
-            val p1y = center.y - segment.y1 * p1p
-
-            val cz2 = (segment.z2 + cameraScale).coerceAtLeast(0.01f)
-            val p2p = cameraScale / cz2
-            val p2x = center.x + segment.x2 * p2p
-            val p2y = center.y - segment.y2 * p2p
-
-            val pMid = (p1p + p2p) * 0.5f
-            val width = pMid * segment.widthMod
-            val depthAlpha = ((pMid - 0.3f) * 1.2f).coerceIn(0.05f, 1f)
-            val alpha = depthAlpha * glowStrength * segment.alphaMod * 0.12f * themeLineBoost
-            if (alpha < 0.01f) return
-            drawLine(
-                color = segment.color.copy(alpha = alpha.coerceIn(0f, 1f)),
-                start = Offset(p1x, p1y),
-                end = Offset(p2x, p2y),
-                strokeWidth = width.dp.toPx(),
-                cap = StrokeCap.Butt,
-            )
-        }
-
-        fun drawNeonPacket(packet: NeonPacket) {
-            val cameraScale = camDist * scale
-            val cz = (packet.z + cameraScale).coerceAtLeast(0.01f)
-            val pP = cameraScale / cz
-            val pX = center.x + packet.x * pP
-            val pY = center.y - packet.y * pP
-
-            val depthAlpha = ((pP - 0.3f) * 1.2f).coerceIn(0.08f, 1f)
-            val alpha = (depthAlpha * glowStrength * 0.78f * themePacketBoost).coerceIn(0f, 1f)
-            if (alpha < 0.01f) return
-
-            val radius = (pP * 2.35f * packet.sizeMod).dp.toPx()
-            val centerPoint = Offset(pX, pY)
-
-            drawCircle(
-                color = packet.color.copy(alpha = alpha * 0.16f),
-                radius = radius * 2.8f,
-                center = centerPoint,
-            )
-            drawCircle(
-                color = packet.color.copy(alpha = alpha * 0.58f),
-                radius = radius * 1.15f,
-                center = centerPoint,
-            )
-            drawCircle(
-                color = white.copy(alpha = alpha * 0.52f),
-                radius = radius * 0.42f,
-                center = centerPoint,
-            )
-        }
-
-        activeSegments.forEach { if (it.z >= 0f) drawNeonSegment(it) }
-        activePackets.forEach { if (it.z >= 0f) drawNeonPacket(it) }
-
-        val coreRadius = coreSize * minDim * 0.07f
-        val reactorGlow = coreGlow * glowStrength
-        if (coreRadius > 0.5f) {
-            // Soft reactor bloom underlay so the center reads as glowing.
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        white.copy(alpha = 0.42f * reactorGlow),
-                        gold.copy(alpha = 0.26f * reactorGlow),
-                        accentColor.copy(alpha = 0.12f * reactorGlow),
-                        Color.Transparent,
-                    ),
-                    center = center,
-                    radius = coreRadius * 2.7f,
-                ),
-                radius = coreRadius * 2.7f,
-                center = center,
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        gold.copy(alpha = 0.10f * reactorGlow),
-                        pink.copy(alpha = 0.07f * reactorGlow * accentStrength),
-                        cyan.copy(alpha = 0.035f * reactorGlow),
-                        Color.Transparent,
-                    ),
-                    center = center,
-                    radius = coreRadius * 5.2f,
-                ),
-                radius = coreRadius * 5.2f,
-                center = center,
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        white.copy(alpha = 0.55f * reactorGlow),
-                        gold.copy(alpha = 0.36f * reactorGlow),
-                        blendColor(pink, accentColor, accentStrength * 0.35f).copy(alpha = 0.16f * reactorGlow),
-                        Color(0xFF2A2140).copy(alpha = themeCoreInkAlpha),
-                        cyan.copy(alpha = 0.22f * reactorGlow),
-                    ),
-                    center = center,
-                    radius = coreRadius * 1.25f,
-                ),
-                radius = coreRadius * 1.25f,
-                center = center,
-            )
-            withTransform({ rotate(time * 10.3f, pivot = center) }) {
-                drawCircle(
-                    color = white.copy(alpha = 0.16f * reactorGlow),
-                    radius = coreRadius * 1.75f,
-                    center = center,
-                    style = Stroke(width = 0.8f.dp.toPx()),
-                )
-            }
-            withTransform({ rotate(-time * 17.8f, pivot = center) }) {
-                drawCircle(
-                    color = cyan.copy(alpha = 0.12f * reactorGlow),
-                    radius = coreRadius * 1.15f,
-                    center = center,
-                    style = Stroke(width = 0.7f.dp.toPx()),
-                )
-            }
-        }
-
-        activeSegments.forEach { if (it.z < 0f) drawNeonSegment(it) }
-        activePackets.forEach { if (it.z < 0f) drawNeonPacket(it) }
+                        val sec = ms / 1000f
+                        for (i in 0 until 24) {
+                            val star = FLOATING_STARS[i % FLOATING_STARS.size]
+                            val tw = 0.45f + 0.55f * kotlin.math.sin(sec * 1.1f + star.phase + i * 0.37f)
+                            drawCircle(
+                                color = (if (i % 3 == 0) starAccent else starColor).copy(alpha = 0.22f * tw),
+                                radius = (1.1f + (i % 3) * 0.45f).dp.toPx(),
+                                center = Offset(
+                                    x = star.xFraction * width,
+                                    y = ((star.yFraction * height - sec * (4f + i % 3)) % height + height) % height,
+                                ),
+                            )
+                        }
+                    }
+                },
+        )
     }
 }
 

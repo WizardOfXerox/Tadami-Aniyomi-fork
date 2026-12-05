@@ -11,12 +11,16 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.AnimeMetadataSource
+import eu.kanade.presentation.entries.translation.googleTranslationSourceLanguageFamilyOptions
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.browse.AnimeExtensionStoreScreen
 import eu.kanade.presentation.more.settings.screen.browse.MangaExtensionStoreScreen
 import eu.kanade.presentation.more.settings.screen.browse.NovelExtensionStoreScreen
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.collections.immutable.toPersistentList
 import mihon.domain.extensionrepo.anime.interactor.GetAnimeExtensionRepoCount
 import mihon.domain.extensionrepo.manga.interactor.GetMangaExtensionRepoCount
 import mihon.domain.extensionrepo.novel.interactor.GetNovelExtensionRepoCount
@@ -48,6 +52,10 @@ object SettingsBrowseScreen : SearchableSettings {
 
         val suggestionsInlinePref = uiPreferences.entrySuggestionsExpandInline()
         val suggestionsInline by suggestionsInlinePref.collectAsStateWithLifecycle()
+
+        val auroraEntryTranslationPref = uiPreferences.auroraEntryTranslationEnabled()
+        val auroraEntryTranslationLanguagesPref = uiPreferences.auroraEntryTranslationSourceLanguages()
+        val auroraEntryTranslationEnabled by auroraEntryTranslationPref.collectAsStateWithLifecycle()
 
         val epubImportPref = sourcePreferences.importEpubAddToLibrary()
         val getMangaExtensionRepoCount = remember { Injekt.get<GetMangaExtensionRepoCount>() }
@@ -188,6 +196,48 @@ object SettingsBrowseScreen : SearchableSettings {
                         stringResource(MR.strings.parental_controls_info),
                     ),
                 ),
+            ),
+            Preference.PreferenceGroup(
+                title = stringResource(AYMR.strings.pref_category_metadata),
+                preferenceItems = buildList<Preference.PreferenceItem<out Any>> {
+                    add(
+                        Preference.PreferenceItem.ListPreference(
+                            preference = uiPreferences.metadataSource(),
+                            entries = AnimeMetadataSource.entries
+                                .associateWith {
+                                    when (it) {
+                                        AnimeMetadataSource.ANILIST -> "Anilist"
+                                        AnimeMetadataSource.SHIKIMORI -> "Shikimori"
+                                        AnimeMetadataSource.NONE -> stringResource(MR.strings.off)
+                                    }
+                                }
+                                .toImmutableMap(),
+                            title = stringResource(AYMR.strings.pref_anime_metadata_source),
+                            subtitle = stringResource(AYMR.strings.pref_anime_metadata_source_summary),
+                        ),
+                    )
+                    add(
+                        Preference.PreferenceItem.SwitchPreference(
+                            preference = auroraEntryTranslationPref,
+                            title = stringResource(AYMR.strings.pref_aurora_entry_translation),
+                            subtitle = stringResource(AYMR.strings.pref_aurora_entry_translation_summary),
+                        ),
+                    )
+                    if (auroraEntryTranslationEnabled) {
+                        add(
+                            Preference.PreferenceItem.MultiSelectListPreference(
+                                preference = auroraEntryTranslationLanguagesPref,
+                                entries = googleTranslationSourceLanguageFamilyOptions()
+                                    .associate { it.code to it.label }
+                                    .toImmutableMap(),
+                                title = stringResource(AYMR.strings.pref_aurora_entry_translation_source_languages),
+                                subtitle = stringResource(
+                                    AYMR.strings.pref_aurora_entry_translation_source_languages_summary,
+                                ),
+                            ),
+                        )
+                    }
+                }.toPersistentList(),
             ),
         )
     }

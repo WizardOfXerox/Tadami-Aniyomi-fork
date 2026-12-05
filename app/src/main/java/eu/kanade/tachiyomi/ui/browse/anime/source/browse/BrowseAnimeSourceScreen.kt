@@ -27,8 +27,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,6 +44,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -52,7 +55,10 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.core.util.ifAnimeSourcesLoaded
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.presentation.browse.BrowseBulkActionBar
+import eu.kanade.presentation.browse.LocalBrowseSelectedUrls
 import eu.kanade.presentation.browse.RemoveEntryDialog
+import eu.kanade.presentation.browse.resolveBrowseRangeAddition
 import eu.kanade.presentation.browse.anime.BrowseAnimeSourceContent
 import eu.kanade.presentation.browse.anime.MissingSourceScreen
 import eu.kanade.presentation.browse.anime.components.BrowseAnimeSourceToolbar
@@ -144,8 +150,12 @@ data class BrowseAnimeSourceScreen(
 
         val scope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current
+        val context = LocalContext.current
         val uriHandler = LocalUriHandler.current
         val snackbarHostState = remember { SnackbarHostState() }
+        var bulkSelectionMode by remember { mutableStateOf(false) }
+        val selectedAnimes = remember { mutableStateMapOf<String, tachiyomi.domain.entries.anime.model.Anime>() }
+        var lastSelectedUrl by remember { mutableStateOf<String?>(null) }
 
         val onHelpClick = { uriHandler.openUri(LocalAnimeSource.HELP_URL) }
         val onWebViewClick = f@{
@@ -162,6 +172,8 @@ data class BrowseAnimeSourceScreen(
         LaunchedEffect(screenModel.source) {
             assistUrl = (screenModel.source as? AnimeHttpSource)?.baseUrl
         }
+
+        val pagingAnime = screenModel.animePagerFlowFlow.collectAsLazyPagingItems()
 
         Scaffold(
             topBar = {
@@ -180,6 +192,14 @@ data class BrowseAnimeSourceScreen(
                         onHelpClick = onHelpClick,
                         onSettingsClick = { navigator.push(AnimeSourcePreferencesScreen(sourceId)) },
                         onSearch = screenModel::search,
+                        isSelectionMode = bulkSelectionMode,
+                        onToggleSelectionMode = {
+                            bulkSelectionMode = !bulkSelectionMode
+                            if (!bulkSelectionMode) {
+                                selectedAnimes.clear()
+                                lastSelectedUrl = null
+                            }
+                        },
                     )
 
                     // Sticky чип-бар листинга (прототип каталога): стеклянные плашки-пилюли
@@ -233,64 +253,110 @@ data class BrowseAnimeSourceScreen(
                 }
             },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            bottomBar = {
+                BrowseBulkActionBar(
+                    visible = bulkSelectionMode,
+                    selectedCount = selectedAnimes.size,
+                    onFavoriteAll = {
+                        screenModel.bulkAddFavorites(selectedAnimes.values.toList())
+                        selectedAnimes.clear()
+                        lastSelectedUrl = null
+                        bulkSelectionMode = false
+                    },
+                    onSelectAllLoaded = {
+                        pagingAnime.itemSnapshotList.items.forEach { anime ->
+                            selectedAnimes[anime.url] = anime
+                            lastSelectedUrl = anime.url
+                        }
+                    },
+                    onClear = {
+                        selectedAnimes.clear()
+                        lastSelectedUrl = null
+                        bulkSelectionMode = false
+                    },
+                )
+            },
         ) { paddingValues ->
-            val pagingAnime = screenModel.animePagerFlowFlow.collectAsLazyPagingItems()
-            BrowseAnimeSourceContent(
-                source = screenModel.source,
-                animeList = pagingAnime,
-                favoriteAnimeUrls = favoriteAnimeUrls,
-                columns = screenModel.getColumnsPreference(LocalConfiguration.current.orientation),
-                displayMode = screenModel.displayMode,
-                snackbarHostState = snackbarHostState,
-                contentPadding = paddingValues,
-                onWebViewClick = onWebViewClick,
-                onHelpClick = { uriHandler.openUri(Constants.URL_HELP) },
-                onLocalAnimeSourceHelpClick = onHelpClick,
-                onAnimeClick = { anime ->
-                    if (Injekt.get<SourcePreferences>().titleCarouselEnabled().get()) {
-                        val snapshot = (0 until pagingAnime.itemCount).mapNotNull { index -> pagingAnime[index]?.id }
-                        val index = snapshot.indexOf(anime.id)
-                        // BFEED-17: -1 used to be coerced to 0 - the carousel opened on an
-                        // UNRELATED first title; fall back to the plain entry screen.
-                        if (index < 0) {
-                            navigator.push(AnimeScreen(anime.id, true))
+            CompositionLocalProvider(LocalBrowseSelectedUrls provides selectedAnimes.keys.toSet()) {
+                BrowseAnimeSourceContent(
+                    source = screenModel.source,
+                    animeList = pagingAnime,
+                    favoriteAnimeUrls = favoriteAnimeUrls,
+                    columns = screenModel.getColumnsPreference(LocalConfiguration.current.orientation),
+                    displayMode = screenModel.displayMode,
+                    snackbarHostState = snackbarHostState,
+                    contentPadding = paddingValues,
+                    onWebViewClick = onWebViewClick,
+                    onHelpClick = { uriHandler.openUri(Constants.URL_HELP) },
+                    onLocalAnimeSourceHelpClick = onHelpClick,
+                    onAnimeClick = { anime ->
+                        if (bulkSelectionMode) {
+                            if (selectedAnimes.containsKey(anime.url)) {
+                                selectedAnimes.remove(anime.url)
+                            } else {
+                                selectedAnimes[anime.url] = anime
+                                lastSelectedUrl = anime.url
+                            }
+                            return@BrowseAnimeSourceContent
+                        }
+                        if (Injekt.get<SourcePreferences>().titleCarouselEnabled().get()) {
+                            val snapshot = (0 until pagingAnime.itemCount).mapNotNull { index -> pagingAnime[index]?.id }
+                            val index = snapshot.indexOf(anime.id)
+                            // BFEED-17: -1 used to be coerced to 0 - the carousel opened on an
+                            // UNRELATED first title; fall back to the plain entry screen.
+                            if (index < 0) {
+                                navigator.push(AnimeScreen(anime.id, true))
+                            } else {
+                                navigator.push(
+                                    TitleCarouselScreen(
+                                        type = TitleCarouselType.Anime,
+                                        sourceId = screenModel.source.id,
+                                        initialTitleIds = snapshot,
+                                        initialIndex = index,
+                                        listingQuery = state.listing.query,
+                                        filtersJson = state.filters
+                                            .takeIf { it.isNotEmpty() }
+                                            ?.let { SavedSearchFilterSerializer.serialize(it) },
+                                    ),
+                                )
+                            }
                         } else {
-                            navigator.push(
-                                TitleCarouselScreen(
-                                    type = TitleCarouselType.Anime,
-                                    sourceId = screenModel.source.id,
-                                    initialTitleIds = snapshot,
-                                    initialIndex = index,
-                                    listingQuery = state.listing.query,
-                                    filtersJson = state.filters
-                                        .takeIf { it.isNotEmpty() }
-                                        ?.let { SavedSearchFilterSerializer.serialize(it) },
-                                ),
-                            )
+                            navigator.push(AnimeScreen(anime.id, true))
                         }
-                    } else {
-                        navigator.push(AnimeScreen(anime.id, true))
-                    }
-                },
-                onAnimeLongClick = { anime ->
-                    scope.launchIO {
-                        val duplicateAnime = screenModel.getDuplicateAnimelibAnime(anime)
-                        when {
-                            anime.favorite -> screenModel.setDialog(
-                                BrowseAnimeSourceScreenModel.Dialog.RemoveAnime(anime),
+                    },
+                    onAnimeLongClick = { anime ->
+                        if (bulkSelectionMode) {
+                            val rangeItems = resolveBrowseRangeAddition(
+                                items = pagingAnime.itemSnapshotList.items,
+                                selectedUrls = selectedAnimes.keys,
+                                lastSelectedUrl = lastSelectedUrl,
+                                targetItem = anime,
+                                urlOf = { it.url },
                             )
-                            duplicateAnime != null -> screenModel.setDialog(
-                                BrowseAnimeSourceScreenModel.Dialog.AddDuplicateAnime(
-                                    anime,
-                                    duplicateAnime,
-                                ),
-                            )
-                            else -> screenModel.addFavorite(anime)
+                            rangeItems.forEach { selectedAnimes[it.url] = it }
+                            lastSelectedUrl = anime.url
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            return@BrowseAnimeSourceContent
                         }
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    }
-                },
-            )
+                        scope.launchIO {
+                            val duplicateAnime = screenModel.getDuplicateAnimelibAnime(anime)
+                            when {
+                                anime.favorite -> screenModel.setDialog(
+                                    BrowseAnimeSourceScreenModel.Dialog.RemoveAnime(anime),
+                                )
+                                duplicateAnime != null -> screenModel.setDialog(
+                                    BrowseAnimeSourceScreenModel.Dialog.AddDuplicateAnime(
+                                        anime,
+                                        duplicateAnime,
+                                    ),
+                                )
+                                else -> screenModel.addFavorite(anime)
+                            }
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                    },
+                )
+            }
         }
 
         val onDismissRequest = { screenModel.setDialog(null) }
@@ -362,6 +428,7 @@ data class BrowseAnimeSourceScreen(
                 )
             }
             is BrowseAnimeSourceScreenModel.Dialog.ChangeAnimeCategory -> {
+                val createCategory = eu.kanade.presentation.category.components.rememberAnimeCategoryCreator()
                 ChangeCategoryDialog(
                     initialSelection = dialog.initialSelection,
                     onDismissRequest = onDismissRequest,
@@ -370,6 +437,7 @@ data class BrowseAnimeSourceScreen(
                         screenModel.changeAnimeFavorite(dialog.anime)
                         screenModel.moveAnimeToCategories(dialog.anime, include)
                     },
+                    onCreateCategory = createCategory,
                 )
             }
             else -> {}

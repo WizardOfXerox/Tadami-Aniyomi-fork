@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.novel
 
 import android.content.ComponentName
+import tachiyomi.domain.entries.novel.model.asNovelCover
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
@@ -358,7 +359,11 @@ class NovelReaderScreen(
                 }.collectAsState(initial = screenModel.getDefaultHighlightColor())
                 val chapterHighlightsForPainting by chapterHighlightsFlow.collectAsState(initial = emptyList())
                 CompositionLocalProvider(LocalNovelChapterHighlights provides chapterHighlightsForPainting) {
-                    NovelReaderScreen(
+                    eu.kanade.presentation.theme.DynamicCoverThemeOverlay(
+                        coverData = successState.novel.asNovelCover(),
+                        cacheKey = "novel:${successState.novel.id}:${successState.novel.coverLastModified}",
+                    ) {
+                        NovelReaderScreen(
                         rawState = successState,
                         showReaderUi = showReaderUi,
                         bookEngineSpine = screenModel.bookEngineSpine,
@@ -591,6 +596,7 @@ class NovelReaderScreen(
                             },
                         ),
                     )
+                    }
                 }
                 successState.finaleState?.let { finaleState ->
                     NovelFinaleOverlay(

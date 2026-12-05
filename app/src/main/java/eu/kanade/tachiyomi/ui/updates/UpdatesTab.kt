@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.PlaylistPlay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -419,6 +420,9 @@ data object UpdatesTab : Tab {
                         onRefreshCurrent = { scope.launch { refreshCurrentTab() } },
                         onRefreshAll = { scope.launch { refreshAllTabs() } },
                         onOpenUpcoming = onOpenUpcoming,
+                        onOpenUpdateQueue = {
+                            navigator.push(eu.kanade.presentation.updates.queue.ToBeUpdatedScreen)
+                        },
                         onOpenPacingSettings = {
                             navigator.push(LibraryUpdatePacingScreen)
                         },
@@ -490,6 +494,7 @@ private fun AuroraUpdatesPinnedHeader(
     onRefreshCurrent: () -> Unit,
     onRefreshAll: () -> Unit,
     onOpenUpcoming: (() -> Unit)?,
+    onOpenUpdateQueue: () -> Unit,
     onOpenPacingSettings: () -> Unit,
 ) {
     val colors = AuroraTheme.colors
@@ -581,6 +586,14 @@ private fun AuroraUpdatesPinnedHeader(
                                 },
                             )
                         }
+                        AuroraEntryDropdownMenuItem(
+                            text = stringResource(AYMR.strings.action_view_update_queue),
+                            leadingIcon = Icons.Outlined.PlaylistPlay,
+                            onClick = {
+                                pacingMenuExpanded = false
+                                onOpenUpdateQueue()
+                            },
+                        )
                         AuroraEntryDropdownMenuItem(
                             text = stringResource(MR.strings.action_timeout_settings),
                             leadingIcon = Icons.Filled.Tune,

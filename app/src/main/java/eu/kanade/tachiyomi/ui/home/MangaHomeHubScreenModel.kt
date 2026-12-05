@@ -150,7 +150,7 @@ internal class MangaHomeHubScreenModel private constructor(
         // past the first frame so cold start does not load all installed APKs during composeInitial.
         screenModelScope.launchIO {
             yield()
-            getEnabledMangaSources.subscribe().conflate().collectLatest { sources ->
+            getEnabledMangaSources.subscribe().coalesceAfterFirst(200L).collectLatest { sources ->
                 val mappedSources = sources.distinctBy { it.id }.map { s ->
                     HomeSourceItem(
                         id = s.id,
@@ -172,7 +172,7 @@ internal class MangaHomeHubScreenModel private constructor(
                 getLibraryManga.subscribe(),
             ) { name, avatar, categories, historyList, mangaList ->
                 LiveData(name, avatar, categories, historyList, mangaList)
-            }.conflate().collectLatest { data ->
+            }.coalesceAfterFirst(200L).collectLatest { data ->
                 val hiddenCategoryIds = hiddenHomeHubCategoryIds(
                     categories = data.categories,
                     isHiddenFromHomeHub = { it.hiddenFromHomeHub },

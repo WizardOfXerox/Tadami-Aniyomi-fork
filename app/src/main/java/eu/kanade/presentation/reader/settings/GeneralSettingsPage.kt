@@ -128,6 +128,13 @@ internal fun ColumnScope.GeneralPage(screenModel: ReaderSettingsScreenModel) {
             label = stringResource(MR.strings.pref_read_with_long_tap),
             pref = screenModel.preferences.readWithLongTap(),
         )
+        val pageCurl by screenModel.preferences.pageCurl().collectAsState()
+        AuroraToggleRow(
+            label = stringResource(AYMR.strings.pref_page_curl_viewer),
+            subtitle = stringResource(AYMR.strings.pref_page_curl_spread_summary),
+            checked = pageCurl,
+            onClick = { screenModel.preferences.pageCurl().set(!pageCurl) },
+        )
         val volumeKeysAdjustAutoScroll by screenModel.preferences.volumeKeysAdjustAutoScroll().collectAsState()
         AuroraToggleRow(
             label = stringResource(AYMR.strings.pref_volume_keys_adjust_auto_scroll),

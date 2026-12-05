@@ -435,6 +435,70 @@ class PlayerViewModel @JvmOverloads constructor(
     val panelShown = MutableStateFlow(Panels.None)
     val dialogShown = MutableStateFlow<Dialogs>(Dialogs.None)
 
+    private val castProxy = eu.kanade.tachiyomi.data.cast.LocalCastMediaProxy(network = networkHelper)
+    private val castController = eu.kanade.tachiyomi.data.cast.DlnaCastController(network = networkHelper)
+    val connectedCastDevice = MutableStateFlow<eu.kanade.tachiyomi.data.cast.DiscoveredCastDevice?>(null)
+
+    fun startCast(device: eu.kanade.tachiyomi.data.cast.DiscoveredCastDevice) {
+        val video = currentVideo.value ?: return
+        val rawUrl = video.videoUrl
+        if (rawUrl.isBlank()) return
+        val title = buildString {
+            currentAnime.value?.displayTitle?.let { append(it) }
+            currentEpisode.value?.name?.let {
+                if (isNotEmpty()) append(" • ")
+                append(it)
+            }
+        }.ifBlank { "Video" }
+
+        viewModelScope.launchIO {
+            val headerMap = buildMap {
+                val headers = video.headers
+                if (headers != null) {
+                    for (i in 0 until headers.size) {
+                        put(headers.name(i), headers.value(i))
+                    }
+                }
+            }
+            val needsProxy = headerMap.isNotEmpty() || rawUrl.startsWith("/") || rawUrl.startsWith("file://")
+            val castUrl = if (needsProxy) {
+                castProxy.startForStream(
+                    context = appContext,
+                    streamUri = rawUrl,
+                    headers = headerMap,
+                )
+            } else {
+                rawUrl
+            }
+            val result = castController.startPlayback(device, castUrl, title)
+            result.onSuccess {
+                connectedCastDevice.value = device
+                withUIContext {
+                    pause()
+                    showToastMessage(appContext.stringResource(AYMR.strings.cast_started_toast, device.friendlyName))
+                }
+            }.onFailure { err ->
+                castProxy.stop()
+                withUIContext {
+                    showToastMessage(
+                        appContext.stringResource(AYMR.strings.cast_failed_toast, err.message ?: "Error"),
+                    )
+                }
+            }
+        }
+    }
+
+    fun stopCast() {
+        val current = connectedCastDevice.value
+        connectedCastDevice.value = null
+        viewModelScope.launchIO {
+            if (current != null) {
+                castController.stop(current)
+            }
+            castProxy.stop()
+        }
+    }
+
     private val _dismissSheet = MutableStateFlow(false)
     val dismissSheet = _dismissSheet.asStateFlow()
 
@@ -1798,6 +1862,7 @@ class PlayerViewModel @JvmOverloads constructor(
     }
 
     override fun onCleared() {
+        runCatching { castProxy.stop() }
         cancelPlayerJobs()
         foregroundIncognitoJob?.cancel()
         nextEpisodePrefetcher.cancelAndClear()
@@ -2600,6 +2665,153 @@ class PlayerViewModel @JvmOverloads constructor(
         return true
     }
 
+    private val _isSniffingStreams = MutableStateFlow(false)
+    val isSniffingStreams = _isSniffingStreams.asStateFlow()
+
+    private val _streamHudSummary = MutableStateFlow<String?>(null)
+    val streamHudSummary = _streamHudSummary.asStateFlow()
+
+    private val transientRetrySessionId = AtomicLong(-1L)
+    private val transientRetryCount = java.util.concurrent.atomic.AtomicInteger(0)
+    private val autoSniffSessionId = AtomicLong(-1L)
+
+    fun refreshStreamHud() {
+        val player = activeActivity?.player
+        _streamHudSummary.value = PlayerStreamRecovery.formatStreamHudSummary(
+            videoHeightPx = player?.videoH,
+            hwdecActive = player?.hwdecActive,
+            readAheadSeconds = readAhead.value,
+            cacheSpeedBytesPerSec = cacheSpeedBytesPerSec.value,
+            videoCodec = player?.videoCodec,
+            audioCodec = player?.audioCodec,
+            audioChannels = player?.audioChannels,
+            droppedFrames = player?.droppedFrames,
+        )
+    }
+
+    fun sniffCurrentEpisodeStreams(autoTriggered: Boolean = false) {
+        if (isEpisodeOnline() != true) return
+        val episode = currentEpisode.value ?: return
+        val source = currentSource.value as? AnimeHttpSource ?: return
+        val selectedIdx = _selectedHosterVideoIndex.value
+        val selectedHoster = _hosterState.value.getOrNull(selectedIdx.first) as? HosterState.Ready
+        val selectedPageUrl = selectedHoster?.videoList?.getOrNull(selectedIdx.second)?.pageUrl
+            ?: _hosterState.value
+                .filterIsInstance<HosterState.Ready>()
+                .flatMap { it.videoList }
+                .firstOrNull { it.pageUrl.startsWith("http", ignoreCase = true) }
+                ?.pageUrl
+        val targetUrl = PlayerStreamRecovery.resolveBestSniffTargetUrl(
+            selectedVideoPageUrl = selectedPageUrl,
+            episodeUrl = episode.url,
+            sourceBaseUrl = source.baseUrl,
+        )
+        if (targetUrl.isNullOrBlank()) {
+            if (!autoTriggered) {
+                showToastMessage(resolveString(AYMR.strings.player_media_sniffer_none))
+            }
+            return
+        }
+        if (!_isSniffingStreams.compareAndSet(false, true)) return
+
+        val sessionId = episodeSessionId.get()
+        if (!autoTriggered) {
+            showToastMessage(resolveString(AYMR.strings.player_media_sniffer_scanning))
+        }
+
+        fallbackJob?.cancel()
+        fallbackJob = viewModelScope.launchIO {
+            try {
+                eu.kanade.tachiyomi.takami.video.sniff.MediaSniffer.attach(appContext)
+                val spec = eu.kanade.tachiyomi.takami.SniffSpec()
+                val referer = source.baseUrl
+                val result = eu.kanade.tachiyomi.takami.video.sniff.MediaSniffer.capture(
+                    eu.kanade.tachiyomi.takami.video.sniff.SniffRequest(
+                        url = targetUrl,
+                        referer = referer,
+                        timeoutMs = spec.timeoutMs,
+                        settleMs = spec.settleMs,
+                        maxPages = spec.maxPages,
+                    ),
+                )
+                if (episodeSessionId.get() != sessionId) return@launchIO
+
+                val keptHits = eu.kanade.tachiyomi.takami.video.sniff.MediaFilter.keep(
+                    hits = result.hits,
+                    spec = spec,
+                )
+                if (keptHits.isEmpty()) {
+                    updateIsLoadingEpisode(false)
+                    updateIsLoading(false)
+                    withUIContext {
+                        showToastMessage(resolveString(AYMR.strings.player_media_sniffer_none))
+                    }
+                    return@launchIO
+                }
+
+                val basePassHeaders = eu.kanade.tachiyomi.takami.video.sniff.LinkHeaders.passable(spec, targetUrl)
+                val webCookie = withUIContext {
+                    runCatching { android.webkit.CookieManager.getInstance().getCookie(targetUrl) }.getOrNull()
+                }
+                val mergedHeaders = PlayerStreamRecovery.mergeCookieHeader(basePassHeaders, webCookie)
+                val okhttpHeaders = eu.kanade.tachiyomi.takami.video.sniff.LinkHeaders.okhttp(mergedHeaders)
+                val sniffedVideos = keptHits.mapIndexed { idx, hit ->
+                    Video(
+                        videoUrl = hit.url,
+                        videoTitle = PlayerStreamRecovery.buildSniffedVideoTitle(hit.url, idx),
+                        headers = okhttpHeaders,
+                        initialized = true,
+                    )
+                }
+                val sniffHosterName = resolveString(AYMR.strings.player_media_sniffer_title)
+                val sniffedReady = HosterState.Ready(
+                    name = sniffHosterName,
+                    videoList = sniffedVideos,
+                    videoState = List(sniffedVideos.size) { Video.State.QUEUE },
+                )
+
+                val existingStates = _hosterState.value
+                val existingIdx = existingStates.indexOfFirst { it.name == sniffHosterName }
+                val targetHosterIdx = if (existingIdx >= 0) {
+                    _hosterState.updateAt(existingIdx, sniffedReady, expectedSessionId = sessionId)
+                    existingIdx
+                } else {
+                    val insertedIdx = existingStates.size
+                    _hosterState.update { list -> list + sniffedReady }
+                    _hosterExpandedList.update { list -> list + true }
+                    insertedIdx
+                }
+
+                withUIContext {
+                    showToastMessage(resolveString(AYMR.strings.player_media_sniffer_found, sniffedVideos.size))
+                }
+                val resumePositionMs = (pos.value * 1000f).toLong().takeIf { it > 0L }
+                loadVideo(
+                    source = source,
+                    video = sniffedVideos.first(),
+                    hosterIndex = targetHosterIdx,
+                    videoIndex = 0,
+                    resumePositionMs = resumePositionMs,
+                    allowDeferredFallback = true,
+                    expectedSessionId = sessionId,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logcat(LogPriority.ERROR, e) { "WebView MediaSniffer failed" }
+                if (episodeSessionId.get() == sessionId) {
+                    updateIsLoadingEpisode(false)
+                    updateIsLoading(false)
+                    withUIContext {
+                        showToastMessage(resolveString(AYMR.strings.player_media_sniffer_none))
+                    }
+                }
+            } finally {
+                _isSniffingStreams.value = false
+            }
+        }
+    }
+
     /**
      * Attempts to automatically switch to the next viable video/hoster after a runtime MPV error.
      * Returns true if a fallback attempt was scheduled (or already in progress), false if no
@@ -2616,8 +2828,84 @@ class PlayerViewModel @JvmOverloads constructor(
         }
 
         val sessionId = episodeSessionId.get()
+        if (transientRetrySessionId.getAndSet(sessionId) != sessionId) {
+            transientRetryCount.set(0)
+        }
+
         val failedHosterState = _hosterState.value.getOrNull(failedIndex.first) as? HosterState.Ready
         val failedVideo = failedHosterState?.videoList?.getOrNull(failedIndex.second)
+        val resumePositionMs = (pos.value * 1000f).toLong().takeIf { it > 0L }
+
+        val attemptedBeforeFail = synchronized(autoFallbackAttempted) {
+            autoFallbackAttempted.toSet()
+        }
+        val nextReadyIndex = PlaybackFallbackSelector.selectNext(
+            hosterStates = _hosterState.value,
+            failedIndex = failedIndex,
+            attemptedIndices = attemptedBeforeFail + failedIndex,
+        )
+        val excludedHosters = attemptedBeforeFail.map { it.first }.toSet() + failedIndex.first
+        val nextIdleHosterIdx = HosterStartupPlanner.selectNextIdleHosterIndex(
+            hosterStates = _hosterState.value,
+            excludedHosterIndices = excludedHosters,
+        )
+
+        // Single guarded same-stream transient reconnect when no alternate mirror/hoster is left.
+        if (
+            nextReadyIndex == null &&
+            nextIdleHosterIdx == null &&
+            failedHosterState != null &&
+            failedVideo != null &&
+            PlayerStreamRecovery.isTransientSameStreamRetryEligible(
+                retryCount = transientRetryCount.get(),
+                videoUrl = failedVideo.videoUrl,
+            )
+        ) {
+            val attemptNumber = transientRetryCount.incrementAndGet()
+            fallbackJob?.cancel()
+            fallbackJob = viewModelScope.launchIO {
+                try {
+                    withUIContext {
+                        showToastMessage(
+                            resolveString(
+                                AYMR.strings.player_network_retry_toast,
+                                attemptNumber,
+                                PlayerStreamRecovery.MAX_TRANSIENT_SAME_STREAM_RETRIES,
+                            ),
+                        )
+                    }
+                    delay(450L)
+                    if (episodeSessionId.get() != sessionId) return@launchIO
+                    val retried = loadVideo(
+                        source = currentSource.value,
+                        video = failedVideo,
+                        hosterIndex = failedIndex.first,
+                        videoIndex = failedIndex.second,
+                        resumePositionMs = resumePositionMs,
+                        allowDeferredFallback = true,
+                        expectedSessionId = sessionId,
+                    )
+                    if (!retried && episodeSessionId.get() == sessionId) {
+                        updateIsLoadingEpisode(false)
+                        updateIsLoading(false)
+                        withUIContext { showToastMessage(errorMessage) }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    logcat(LogPriority.ERROR, e) { "Same-stream transient retry failed: $errorMessage" }
+                    if (episodeSessionId.get() == sessionId) {
+                        updateIsLoadingEpisode(false)
+                        updateIsLoading(false)
+                        withUIContext { showToastMessage(errorMessage) }
+                    }
+                } finally {
+                    isAutoFallingBack.set(false)
+                }
+            }
+            return true
+        }
+
         if (failedHosterState != null && failedVideo != null) {
             _hosterState.updateAt(
                 failedIndex.first,
@@ -2636,7 +2924,6 @@ class PlayerViewModel @JvmOverloads constructor(
             failedIndex = failedIndex,
             attemptedIndices = attemptedSnapshot,
         )
-        val resumePositionMs = (pos.value * 1000f).toLong().takeIf { it > 0L }
 
         if (nextIndex != null) {
             val nextHoster = _hosterState.value.getOrNull(nextIndex.first) as? HosterState.Ready
@@ -2684,93 +2971,93 @@ class PlayerViewModel @JvmOverloads constructor(
 
         // Fast-start mode keeps non-primary hosters Idle until needed; load the next untried
         // Idle hoster on demand when runtime playback fails.
-        if (attemptedSnapshot.size >= PlaybackFallbackSelector.MAX_AUTO_FALLBACK_ATTEMPTS) {
-            isAutoFallingBack.set(false)
-            return false
-        }
-        val excludedHosters = attemptedSnapshot.map { it.first }.toSet() + failedIndex.first
-        val nextIdleHosterIdx = HosterStartupPlanner.selectNextIdleHosterIndex(
-            hosterStates = _hosterState.value,
-            excludedHosterIndices = excludedHosters,
-        )
-        val source = currentSource.value
-        val idleHoster = nextIdleHosterIdx?.let { hosterList.value.getOrNull(it) }
-        if (nextIdleHosterIdx == null || source == null || idleHoster == null) {
-            isAutoFallingBack.set(false)
-            return false
-        }
+        if (attemptedSnapshot.size < PlaybackFallbackSelector.MAX_AUTO_FALLBACK_ATTEMPTS) {
+            val source = currentSource.value
+            val idleHoster = nextIdleHosterIdx?.let { hosterList.value.getOrNull(it) }
+            if (nextIdleHosterIdx != null && source != null && idleHoster != null) {
+                val playbackPreferences = getPlaybackSelectionPreferences(_currentAnime.value)
+                fallbackJob?.cancel()
+                fallbackJob = viewModelScope.launchIO {
+                    try {
+                        _hosterState.updateAt(
+                            nextIdleHosterIdx,
+                            HosterState.Loading(
+                                name = idleHoster.hosterName,
+                                playerId = idleHoster.playerId,
+                                playerLabel = idleHoster.playerLabel,
+                                dubbingId = idleHoster.dubbingId,
+                                dubbingLabel = idleHoster.dubbingLabel,
+                                sortOrder = idleHoster.sortOrder,
+                            ),
+                            expectedSessionId = sessionId,
+                        )
+                        val loaded = EpisodeLoader.loadHosterVideos(
+                            source = source,
+                            hoster = idleHoster,
+                            force = true,
+                        )
+                        if (episodeSessionId.get() != sessionId) return@launchIO
+                        _hosterState.updateAt(nextIdleHosterIdx, loaded, expectedSessionId = sessionId)
 
-        val playbackPreferences = getPlaybackSelectionPreferences(_currentAnime.value)
-        fallbackJob?.cancel()
-        fallbackJob = viewModelScope.launchIO {
-            try {
-                _hosterState.updateAt(
-                    nextIdleHosterIdx,
-                    HosterState.Loading(
-                        name = idleHoster.hosterName,
-                        playerId = idleHoster.playerId,
-                        playerLabel = idleHoster.playerLabel,
-                        dubbingId = idleHoster.dubbingId,
-                        dubbingLabel = idleHoster.dubbingLabel,
-                        sortOrder = idleHoster.sortOrder,
-                    ),
-                    expectedSessionId = sessionId,
-                )
-                val loaded = EpisodeLoader.loadHosterVideos(
-                    source = source,
-                    hoster = idleHoster,
-                    force = true,
-                )
-                if (episodeSessionId.get() != sessionId) return@launchIO
-                _hosterState.updateAt(nextIdleHosterIdx, loaded, expectedSessionId = sessionId)
+                        val ready = loaded as? HosterState.Ready
+                        val nextVideoIdx = ready?.let {
+                            HosterStartupPlanner.selectVideoIndexForHoster(it, playbackPreferences)
+                        }
+                        val nextVideo = if (ready != null && nextVideoIdx != null) {
+                            ready.videoList.getOrNull(nextVideoIdx)
+                        } else {
+                            null
+                        }
 
-                val ready = loaded as? HosterState.Ready
-                val nextVideoIdx = ready?.let {
-                    HosterStartupPlanner.selectVideoIndexForHoster(it, playbackPreferences)
-                }
-                val nextVideo = if (ready != null && nextVideoIdx != null) {
-                    ready.videoList.getOrNull(nextVideoIdx)
-                } else {
-                    null
-                }
-
-                if (ready != null && nextVideoIdx != null && nextVideo != null) {
-                    playerUpdate.update {
-                        PlayerUpdates.ShowText("${ready.name}: ${nextVideo.videoTitle}")
+                        if (ready != null && nextVideoIdx != null && nextVideo != null) {
+                            playerUpdate.update {
+                                PlayerUpdates.ShowText("${ready.name}: ${nextVideo.videoTitle}")
+                            }
+                            val switched = loadVideo(
+                                source = source,
+                                video = nextVideo,
+                                hosterIndex = nextIdleHosterIdx,
+                                videoIndex = nextVideoIdx,
+                                resumePositionMs = resumePositionMs,
+                                allowDeferredFallback = true,
+                                expectedSessionId = sessionId,
+                            )
+                            if (!switched && episodeSessionId.get() == sessionId) {
+                                updateIsLoadingEpisode(false)
+                                updateIsLoading(false)
+                                withUIContext { showToastMessage(errorMessage) }
+                            }
+                        } else if (episodeSessionId.get() == sessionId) {
+                            updateIsLoadingEpisode(false)
+                            updateIsLoading(false)
+                            withUIContext { showToastMessage(errorMessage) }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        logcat(LogPriority.ERROR, e) { "On-demand auto-fallback failed after playback error: $errorMessage" }
+                        if (episodeSessionId.get() == sessionId) {
+                            updateIsLoadingEpisode(false)
+                            updateIsLoading(false)
+                            withUIContext { showToastMessage(errorMessage) }
+                        }
+                    } finally {
+                        isAutoFallingBack.set(false)
                     }
-                    val switched = loadVideo(
-                        source = source,
-                        video = nextVideo,
-                        hosterIndex = nextIdleHosterIdx,
-                        videoIndex = nextVideoIdx,
-                        resumePositionMs = resumePositionMs,
-                        allowDeferredFallback = true,
-                        expectedSessionId = sessionId,
-                    )
-                    if (!switched && episodeSessionId.get() == sessionId) {
-                        updateIsLoadingEpisode(false)
-                        updateIsLoading(false)
-                        withUIContext { showToastMessage(errorMessage) }
-                    }
-                } else if (episodeSessionId.get() == sessionId) {
-                    updateIsLoadingEpisode(false)
-                    updateIsLoading(false)
-                    withUIContext { showToastMessage(errorMessage) }
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                logcat(LogPriority.ERROR, e) { "On-demand auto-fallback failed after playback error: $errorMessage" }
-                if (episodeSessionId.get() == sessionId) {
-                    updateIsLoadingEpisode(false)
-                    updateIsLoading(false)
-                    withUIContext { showToastMessage(errorMessage) }
-                }
-            } finally {
-                isAutoFallingBack.set(false)
+                return true
             }
         }
-        return true
+
+        // Last resort before failing: attempt one WebView MediaSniffer pass if not tried in this session.
+        if (autoSniffSessionId.getAndSet(sessionId) != sessionId) {
+            isAutoFallingBack.set(false)
+            sniffCurrentEpisodeStreams(autoTriggered = true)
+            return true
+        }
+
+        isAutoFallingBack.set(false)
+        return false
     }
 
     fun onVideoClicked(hosterIndex: Int, videoIndex: Int) {

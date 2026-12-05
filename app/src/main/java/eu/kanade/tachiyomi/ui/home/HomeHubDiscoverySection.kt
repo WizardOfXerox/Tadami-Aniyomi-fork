@@ -777,6 +777,25 @@ internal fun resolveHybridDiscoveryStripLayoutSpec(deviceClass: AuroraDeviceClas
     }
 }
 
+private val DiscoveryCardShape = RoundedCornerShape(18.dp)
+private val DiscoveryPosterShape = RoundedCornerShape(16.dp)
+private val DiscoveryStageTileShape = RoundedCornerShape(18.dp)
+private val DiscoveryCollageOuterShape = RoundedCornerShape(20.dp)
+private val DiscoveryLightCardFillBrush = Brush.verticalGradient(
+    listOf(
+        Color.White.copy(alpha = 0.78f),
+        Color.White.copy(alpha = 0.68f),
+        Color.White.copy(alpha = 0.60f),
+    ),
+)
+private val DiscoveryLightCardBorderBrush = Brush.verticalGradient(
+    listOf(
+        Color.White.copy(alpha = 0.75f),
+        Color.White.copy(alpha = 0.28f),
+        Color.White.copy(alpha = 0.12f),
+    ),
+)
+
 /** Карточка discovery: гармонизирована с HomeHubRecentPosterCard (
  постер 0.9,
  скругление 16dp/18dp,
@@ -805,8 +824,8 @@ internal fun DiscoveryPosterCard(
     val surfaceSpec = remember(colors.isDark) {
         resolveHomeHubRecentPosterSurfaceSpec(colors.isDark)
     }
-    val cardShape = RoundedCornerShape(18.dp)
-    val posterShape = RoundedCornerShape(16.dp)
+    val cardShape = DiscoveryCardShape
+    val posterShape = DiscoveryPosterShape
     val fallbackPainter = rememberThemeAwareCoverErrorPainter(
         variant = AuroraCoverPlaceholderVariant.Portrait,
     )
@@ -979,24 +998,12 @@ internal fun DiscoveryPosterCard(
                     )
                 }
                 .background(
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.78f),
-                            Color.White.copy(alpha = 0.68f),
-                            Color.White.copy(alpha = 0.60f),
-                        ),
-                    ),
+                    brush = DiscoveryLightCardFillBrush,
                     shape = cardShape,
                 )
                 .border(
                     width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.75f),
-                            Color.White.copy(alpha = 0.28f),
-                            Color.White.copy(alpha = 0.12f),
-                        ),
-                    ),
+                    brush = DiscoveryLightCardBorderBrush,
                     shape = cardShape,
                 )
                 .clip(cardShape)
@@ -1521,8 +1528,8 @@ internal fun HybridDiscoveryStrip(
     val surfaceSpec = remember(colors.isDark) {
         resolveHomeHubRecentPosterSurfaceSpec(colors.isDark)
     }
-    val cardShape = RoundedCornerShape(18.dp)
-    val posterShape = RoundedCornerShape(16.dp)
+    val cardShape = DiscoveryCardShape
+    val posterShape = DiscoveryPosterShape
     val isLightTheme = !colors.isDark && !colors.isEInk
     val outerSurface = if (colors.isDark) {
         colors.glass.copy(alpha = surfaceSpec.containerAlpha)
@@ -1828,7 +1835,7 @@ internal fun DiscoveryHeroCollage(
     val rest = tiles.drop(1)
     val col1 = listOfNotNull(rest.getOrNull(0), rest.getOrNull(2))
     val col2 = listOfNotNull(rest.getOrNull(1), rest.getOrNull(3))
-    val outerShape = RoundedCornerShape(20.dp)
+    val outerShape = DiscoveryCollageOuterShape
     val auroraAdaptiveSpec = rememberAuroraAdaptiveSpec()
     val contentMaxWidthDp = auroraAdaptiveSpec.updatesMaxWidthDp ?: auroraAdaptiveSpec.entryMaxWidthDp
 
@@ -2051,7 +2058,7 @@ private const val STAGE_CAUGHT_EPSILON = 0.01f
 private const val STAGE_KEN_BURNS_MIN_SCALE = 1.04f
 private const val STAGE_KEN_BURNS_MAX_SCALE = 1.14f
 private const val STAGE_KEN_BURNS_DURATION_MS = 20_000L
-private const val STAGE_KEN_BURNS_FRAME_INTERVAL_MS = 33L
+private const val STAGE_KEN_BURNS_FRAME_INTERVAL_MS = 50L
 
 /** Ken-burns профиль слота (B3): разбег наезда и направление дрейфа, от постера. */
 internal data class StageKenBurnsProfile(
@@ -2635,7 +2642,7 @@ internal fun DiscoveryHeroStage(
     }
     val auroraAdaptiveSpec = rememberAuroraAdaptiveSpec()
     val contentMaxWidthDp = auroraAdaptiveSpec.updatesMaxWidthDp ?: auroraAdaptiveSpec.entryMaxWidthDp
-    val outerShape = RoundedCornerShape(20.dp)
+    val outerShape = DiscoveryCollageOuterShape
 
     // Авто-ротация по кругу: выключается в e-ink, при нулевом интервале,
     // на паузе, на неактивной вкладке и без системных анимаций.
@@ -3022,7 +3029,7 @@ private fun BoxScope.StageSlot(
     }
     val isCoverPending = coverResolution is DiscoveryCoverResolution.PendingCacheOnly
     val fallbackPainter = rememberThemeAwareCoverErrorPainter(variant = AuroraCoverPlaceholderVariant.Wide)
-    val tileShape = remember { RoundedCornerShape(18.dp) }
+    val tileShape = DiscoveryStageTileShape
     val neutralCoverBrush = remember(colors) {
         Brush.verticalGradient(
             listOf(
@@ -3237,7 +3244,7 @@ private fun CollageTile(
     }
     val isCoverPending = coverResolution is DiscoveryCoverResolution.PendingCacheOnly
     val fallbackPainter = rememberThemeAwareCoverErrorPainter(variant = AuroraCoverPlaceholderVariant.Wide)
-    val tileShape = RoundedCornerShape(16.dp)
+    val tileShape = DiscoveryPosterShape
 
     Box(
         modifier

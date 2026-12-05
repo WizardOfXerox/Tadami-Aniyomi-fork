@@ -43,11 +43,12 @@ enum class ItemCover(val ratio: Float) {
         shape: Shape = MaterialTheme.shapes.extraSmall,
         onClick: (() -> Unit)? = null,
         errorPainter: Painter? = null,
+        overrideRatio: Float? = null,
     ) {
         val model = resolveCoverModel(data)
         val appHaptics = LocalAppHaptics.current
         val imageModifier = modifier
-            .aspectRatio(ratio)
+            .aspectRatio(overrideRatio ?: ratio)
             .clip(shape)
             .then(
                 if (onClick != null) {

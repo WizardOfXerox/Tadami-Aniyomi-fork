@@ -22,6 +22,12 @@ class ReelsWatchRepositoryImpl(
         }.map { rows -> rows.map(::mapEntry) }
     }
 
+    override suspend fun getAll(): List<ReelsWatchEntry> {
+        return handler.awaitList { db ->
+            db.reels_watch_historyQueries.getAll()
+        }.map(::mapEntry)
+    }
+
     override suspend fun getByVideo(videoId: String, sourceId: Long): ReelsWatchEntry? {
         return handler.awaitOneOrNull { db ->
             db.reels_watch_historyQueries.getByVideo(videoId, sourceId)

@@ -13,6 +13,7 @@ import eu.kanade.presentation.library.components.EntryComfortableGridItem
 import eu.kanade.presentation.library.components.LanguageBadge
 import eu.kanade.presentation.library.components.LazyLibraryGrid
 import eu.kanade.presentation.library.components.PinnedBadge
+import eu.kanade.presentation.library.components.TrackerScoreBadge
 import eu.kanade.presentation.library.components.UnviewedBadge
 import eu.kanade.presentation.library.components.globalSearchItem
 import eu.kanade.presentation.library.components.idsToHashSet
@@ -88,6 +89,7 @@ internal fun AnimeLibraryComfortableGrid(
                     UnviewedBadge(count = libraryItem.unseenCount)
                 },
                 coverBadgeEnd = {
+                    TrackerScoreBadge(scoreText = libraryItem.trackerScoreText)
                     LanguageBadge(
                         isLocal = libraryItem.isLocal,
                         sourceLanguage = libraryItem.sourceLanguage,

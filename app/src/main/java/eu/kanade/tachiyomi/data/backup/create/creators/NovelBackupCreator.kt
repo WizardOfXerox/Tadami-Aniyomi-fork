@@ -34,7 +34,23 @@ class NovelBackupCreator(
             state.lastChapterId?.takeIf { state.novelId in scopeIds }
         }
 
-        val chapterRows = if (!options.chapters) {
+        val historyByNovel = if (!options.history) {
+            emptyMap()
+        } else {
+            handler.awaitList { db -> db.novel_historyQueries.getAllHistoryWithChapter() }
+                .filter {
+                    it.novel_id in scopeIds && ((it.last_read?.time ?: 0L) > 0L || it.time_read > 0L)
+                }
+                .groupBy { it.novel_id }
+        }
+
+        val historyUrlsByNovel = if (options.chapters || !options.history || historyByNovel.isEmpty()) {
+            emptyMap()
+        } else {
+            historyByNovel.mapValues { (_, rows) -> rows.mapTo(hashSetOf()) { it.url } }
+        }
+
+        val chapterRows = if (!options.chapters && historyUrlsByNovel.isEmpty()) {
             emptyList()
         } else {
             handler.awaitList { db ->
@@ -47,7 +63,11 @@ class NovelBackupCreator(
         val chapterUrlById = HashMap<Long, String>(neededBookStateChapterIds.size)
         chapterRows.forEach { row ->
             if (row.novelId in scopeIds) {
-                chaptersByNovel.getOrPut(row.novelId) { ArrayList() }.add(row.backup)
+                val includeChapter = options.chapters ||
+                    historyUrlsByNovel[row.novelId]?.contains(row.backup.url) == true
+                if (includeChapter) {
+                    chaptersByNovel.getOrPut(row.novelId) { ArrayList() }.add(row.backup)
+                }
             }
             if (row.chapterId in neededBookStateChapterIds) {
                 chapterUrlById[row.chapterId] = row.backup.url
@@ -68,14 +88,6 @@ class NovelBackupCreator(
             handler.awaitList { db -> db.novel_categoriesQueries.getAllNovelCategoryOrders() }
                 .filter { it.novel_id in scopeIds }
                 .groupBy({ it.novel_id }, { it.`order` })
-        }
-
-        val historyByNovel = if (!options.history) {
-            emptyMap()
-        } else {
-            handler.awaitList { db -> db.novel_historyQueries.getAllHistoryWithChapter() }
-                .filter { it.novel_id in scopeIds }
-                .groupBy { it.novel_id }
         }
 
         return novels.map { novel ->

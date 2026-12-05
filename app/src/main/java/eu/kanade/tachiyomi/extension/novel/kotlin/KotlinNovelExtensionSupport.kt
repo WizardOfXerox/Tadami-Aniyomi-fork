@@ -514,13 +514,12 @@ object KotlinNovelExtensionLoader {
             ?.toList()
             .orEmpty()
 
+        val privateExtPkgsByPkgName = privateExtPkgs.associateBy { it.packageInfo.packageName }
+
         val extPkgs = (sharedExtPkgs.toList() + privateExtPkgs)
             .distinctBy { it.packageInfo.packageName }
             .mapNotNull { sharedPkg ->
-                val privatePkg = privateExtPkgs.singleOrNull {
-                    it.packageInfo.packageName ==
-                        sharedPkg.packageInfo.packageName
-                }
+                val privatePkg = privateExtPkgsByPkgName[sharedPkg.packageInfo.packageName]
                 selectExtensionPackage(sharedPkg, privatePkg)
             }
 
@@ -528,7 +527,10 @@ object KotlinNovelExtensionLoader {
             trustExtension.getTrustedFingerprints()
         }
 
-        return runBlocking {
+        val loadDispatcher = Dispatchers.IO.limitedParallelism(
+            Runtime.getRuntime().availableProcessors().coerceIn(4, 8),
+        )
+        return runBlocking(loadDispatcher) {
             extPkgs.map { extensionInfo ->
                 async { loadExtension(context, extensionInfo, trustedFingerprints) }
             }.awaitAll().filterNotNull()

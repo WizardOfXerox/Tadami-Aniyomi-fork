@@ -6,11 +6,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.fragment.app.FragmentActivity
+import eu.kanade.domain.source.model.IncognitoPolicy
+import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.tachiyomi.core.security.SecurityPreferences
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.isAuthenticationSupported
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.i18n.MR
@@ -31,6 +34,7 @@ object SettingsSecurityScreen : SearchableSettings {
     override fun getPreferences(): List<Preference> {
         val context = LocalContext.current
         val securityPreferences = remember { Injekt.get<SecurityPreferences>() }
+        val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
         val authSupported = remember { context.isAuthenticationSupported() }
 
         val useAuthPref = securityPreferences.useAuthenticator()
@@ -82,6 +86,33 @@ object SettingsSecurityScreen : SearchableSettings {
                 title = stringResource(MR.strings.secure_screen),
             ),
             Preference.PreferenceItem.InfoPreference(stringResource(MR.strings.secure_screen_summary)),
+            Preference.PreferenceGroup(
+                title = stringResource(MR.strings.pref_incognito_policy_section),
+                preferenceItems = persistentListOf(
+                    Preference.PreferenceItem.TextPreference(
+                        title = "",
+                        subtitle = stringResource(MR.strings.pref_incognito_policy_summary),
+                    ),
+                    Preference.PreferenceItem.ListPreference(
+                        preference = sourcePreferences.incognitoPolicy(),
+                        entries = persistentMapOf(
+                            IncognitoPolicy.MANUAL_ONLY to stringResource(MR.strings.pref_incognito_policy_manual_only),
+                            IncognitoPolicy.NSFW_AUTO to stringResource(MR.strings.pref_incognito_policy_nsfw_auto),
+                        ),
+                        title = stringResource(MR.strings.pref_incognito_policy),
+                        subtitleProvider = { value, _ ->
+                            when (value) {
+                                IncognitoPolicy.MANUAL_ONLY -> stringResource(
+                                    MR.strings.pref_incognito_policy_manual_only_summary,
+                                )
+                                IncognitoPolicy.NSFW_AUTO -> stringResource(
+                                    MR.strings.pref_incognito_policy_nsfw_auto_summary,
+                                )
+                            }
+                        },
+                    ),
+                ),
+            ),
         )
     }
 }

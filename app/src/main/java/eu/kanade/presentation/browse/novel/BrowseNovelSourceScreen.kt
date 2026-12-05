@@ -223,7 +223,9 @@ fun BrowseNovelSourceContent(
                 onNovelLongClick = onNovelLongClick,
             )
         }
-        LibraryDisplayMode.CompactGrid -> {
+        LibraryDisplayMode.CompactGrid,
+        LibraryDisplayMode.StaggeredGrid,
+        -> {
             NovelCompactGridContent(
                 novels = novels,
                 favoriteNovelUrls = favoriteNovelUrls,
@@ -484,6 +486,23 @@ private fun NovelCompactGridContent(
  *
  * E-ink: без scrim-градиентов — hairline-рамка и сплошная подпись под постером.
  */
+private val NovelPosterShape = RoundedCornerShape(14.dp)
+private val NovelPosterBadgeShape = RoundedCornerShape(6.dp)
+private val NovelPosterScrimDark = Brush.verticalGradient(
+    colorStops = arrayOf(
+        0f to Color.Transparent,
+        0.45f to Color(0x8C050204),
+        1f to Color(0xEB050204),
+    ),
+)
+private val NovelPosterScrimLight = Brush.verticalGradient(
+    colorStops = arrayOf(
+        0f to Color.Transparent,
+        0.45f to Color(0x8CFFFFFF),
+        1f to Color(0xEBFFFFFF),
+    ),
+)
+
 @Composable
 private fun NovelSourcePosterItem(
     novel: Novel,
@@ -494,7 +513,7 @@ private fun NovelSourcePosterItem(
     onLongClick: () -> Unit,
 ) {
     val colors = AuroraTheme.colors
-    val shape = RoundedCornerShape(14.dp)
+    val shape = NovelPosterShape
     val placeholderPainter = rememberAuroraCoverPlaceholderPainter()
     val coverTitleFontFamily = LocalCoverTitleFontFamily.current
     val hairline = if (colors.isDark) {
@@ -559,21 +578,7 @@ private fun NovelSourcePosterItem(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .background(
-                        Brush.verticalGradient(
-                            colorStops = if (colors.isDark) {
-                                arrayOf(
-                                    0f to Color.Transparent,
-                                    0.45f to Color(0x8C050204),
-                                    1f to Color(0xEB050204),
-                                )
-                            } else {
-                                arrayOf(
-                                    0f to Color.Transparent,
-                                    0.45f to Color(0x8CFFFFFF),
-                                    1f to Color(0xEBFFFFFF),
-                                )
-                            },
-                        ),
+                        if (colors.isDark) NovelPosterScrimDark else NovelPosterScrimLight,
                     ),
             ) {
                 Spacer(modifier = Modifier.height(18.dp))
@@ -598,9 +603,16 @@ private fun NovelSourcePosterItem(
                 imageVector = Icons.Outlined.CollectionsBookmark,
                 color = colors.accent.copy(alpha = 0.85f),
                 iconColor = Color.White,
-                shape = RoundedCornerShape(6.dp),
+                shape = NovelPosterBadgeShape,
                 modifier = Modifier
                     .align(Alignment.TopStart)
+                    .padding(6.dp),
+            )
+        }
+        if (novel.url in eu.kanade.presentation.browse.LocalBrowseSelectedUrls.current) {
+            eu.kanade.presentation.library.components.EntrySelectionCheckBadge(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
                     .padding(6.dp),
             )
         }

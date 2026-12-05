@@ -27,6 +27,7 @@ sealed interface MangaLibraryItem {
     val dateAdded: Long
     val title: String
     val coverManga: Manga?
+    val trackerScoreText: String?
 
     /**
      * Compatibility access for existing renderers while the series UI is wired in.
@@ -42,6 +43,7 @@ sealed interface MangaLibraryItem {
         val downloadCountValue: Long = -1,
         val isLocalValue: Boolean = false,
         val sourceLanguageValue: String = "",
+        override val trackerScoreText: String? = null,
         private val sourceManager: MangaSourceManager = Injekt.get(),
     ) : MangaLibraryItem {
         override val id = libraryMangaValue.id
@@ -88,6 +90,7 @@ sealed interface MangaLibraryItem {
         val downloadCountValue: Long = 0,
         val isLocalValue: Boolean = false,
         val sourceLanguageValue: String = "",
+        override val trackerScoreText: String? = null,
         private val sourceManager: MangaSourceManager = Injekt.get(),
     ) : MangaLibraryItem {
         override val id = -librarySeries.id

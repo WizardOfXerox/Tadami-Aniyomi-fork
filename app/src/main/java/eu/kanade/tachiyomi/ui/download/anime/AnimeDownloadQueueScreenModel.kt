@@ -149,6 +149,10 @@ class AnimeDownloadQueueScreenModel(
         downloadManager.pauseDownloads()
     }
 
+    fun startDownloadNow(episodeId: Long) {
+        downloadManager.startDownloadNow(episodeId)
+    }
+
     fun clearQueue() {
         downloadManager.clearQueue()
     }

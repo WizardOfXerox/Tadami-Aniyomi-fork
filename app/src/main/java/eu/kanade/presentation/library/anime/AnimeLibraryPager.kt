@@ -14,6 +14,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -24,14 +25,19 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.presentation.library.components.GlobalSearchItem
+import eu.kanade.presentation.library.components.LocalPanoramaCoverMode
 import eu.kanade.presentation.library.components.idsToHashSet
 import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryItem
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.anime.LibraryAnime
 import tachiyomi.domain.library.model.LibraryDisplayMode
+import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.screens.EmptyScreen
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.plus
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 @Composable
 fun AnimeLibraryPager(
@@ -52,6 +58,9 @@ fun AnimeLibraryPager(
     onClickContinueWatching: ((LibraryAnime) -> Unit)?,
 ) {
     BoxWithConstraints {
+        val libraryPreferences = remember { Injekt.get<LibraryPreferences>() }
+        val panoramaCoverMode by remember(libraryPreferences) { libraryPreferences.panoramaCoverMode() }.collectAsState()
+        CompositionLocalProvider(LocalPanoramaCoverMode provides panoramaCoverMode) {
         val density = LocalDensity.current
         val containerHeightPx = with(density) { this@BoxWithConstraints.maxHeight.roundToPx() }
 
@@ -184,7 +193,23 @@ fun AnimeLibraryPager(
                         onGlobalSearchClicked = onGlobalSearchClicked,
                     )
                 }
+
+                LibraryDisplayMode.StaggeredGrid -> {
+                    AnimeLibraryStaggeredGrid(
+                        items = library,
+                        columns = columns,
+                        contentPadding = contentPadding,
+                        selection = selectedAnime,
+                        selectedIds = selectedIds,
+                        onClick = onClickAnime,
+                        onSeriesClicked = onClickSeries,
+                        onLongClick = onLongClickAnime,
+                        searchQuery = searchQuery,
+                        onGlobalSearchClicked = onGlobalSearchClicked,
+                    )
+                }
             }
+        }
         }
     }
 }

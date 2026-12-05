@@ -4,9 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
+import androidx.compose.material.icons.outlined.AddLink
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -77,6 +81,36 @@ fun animeExtensionsTab(
                 title = stringResource(MR.strings.ext_installer_diagnostics),
                 icon = Icons.Outlined.BugReport,
                 onClick = { showInstallerDiagnostics = true },
+            ),
+            AppBar.OverflowAction(
+                title = stringResource(AYMR.strings.takami_forge_title),
+                icon = Icons.Outlined.AddLink,
+                onClick = { navigator.push(eu.kanade.tachiyomi.ui.takami.TakamiForgeScreen()) },
+            ),
+            AppBar.OverflowAction(
+                title = stringResource(AYMR.strings.source_news_title),
+                icon = Icons.AutoMirrored.Outlined.PlaylistPlay,
+                onClick = { navigator.push(eu.kanade.tachiyomi.ui.news.NewsScreen()) },
+            ),
+            AppBar.OverflowAction(
+                title = "Source sweep & verify",
+                icon = Icons.AutoMirrored.Outlined.PlaylistPlay,
+                onClick = { navigator.push(eu.kanade.tachiyomi.ui.takami.SweepScreen()) },
+            ),
+            AppBar.OverflowAction(
+                title = "Forged source filters",
+                icon = Icons.Outlined.Tune,
+                onClick = { navigator.push(eu.kanade.tachiyomi.ui.takami.FilterScreen()) },
+            ),
+            AppBar.OverflowAction(
+                title = stringResource(AYMR.strings.takami_forge_heal),
+                icon = Icons.Outlined.Build,
+                onClick = { navigator.push(eu.kanade.tachiyomi.ui.takami.HealScreen()) },
+            ),
+            AppBar.OverflowAction(
+                title = "Forge network diagnostics",
+                icon = Icons.Outlined.BugReport,
+                onClick = { navigator.push(eu.kanade.tachiyomi.ui.takami.DiagnosticsScreen()) },
             ),
         ),
         content = { contentPadding, _ ->

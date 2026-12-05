@@ -4,19 +4,25 @@ import android.content.Context
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupAnime
+import eu.kanade.tachiyomi.data.backup.models.BackupAnimeHistory
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
 import eu.kanade.tachiyomi.data.backup.models.BackupDiscoveryHidden
 import eu.kanade.tachiyomi.data.backup.models.BackupDiscoveryTag
 import eu.kanade.tachiyomi.data.backup.models.BackupEpisode
+import eu.kanade.tachiyomi.data.backup.models.BackupHistory
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupNovel
+import eu.kanade.tachiyomi.data.backup.models.BackupNovelBookState
+import eu.kanade.tachiyomi.data.backup.models.BackupNovelHighlight
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
+import eu.kanade.tachiyomi.data.backup.models.BackupReelsWatchHistory
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
 import eu.kanade.tachiyomi.data.sync.SyncData
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import logcat.logcat
+import kotlin.math.max
 
 /**
  * Abstract base class for sync services that provides common merge logic
@@ -126,6 +132,11 @@ abstract class SyncService(
             remoteSyncData.backup?.backupDiscoveryBlacklistTags,
         )
 
+        val mergedReelsWatchHistoryList = mergeReelsWatchHistoryLists(
+            localSyncData.backup?.backupReelsWatchHistory,
+            remoteSyncData.backup?.backupReelsWatchHistory,
+        )
+
         val mergedBackup = Backup(
             backupManga = mergedMangaList,
             backupCategories = mergedMangaCategoriesList,
@@ -140,6 +151,7 @@ abstract class SyncService(
             backupNovelSources = mergedNovelSourcesList,
             backupDiscoveryHidden = mergedDiscoveryHiddenList,
             backupDiscoveryBlacklistTags = mergedDiscoveryTagList,
+            backupReelsWatchHistory = mergedReelsWatchHistoryList,
             isLegacy = false,
         )
 
@@ -209,14 +221,16 @@ abstract class SyncService(
                 local != null && remote == null -> updateCategories(local, localCategoriesMapByOrder)
                 local == null && remote != null -> updateCategories(remote, remoteCategoriesMapByOrder)
                 local != null && remote != null -> {
+                    val mergedChapters = mergeChapters(local.chapters, remote.chapters)
+                    val mergedHistory = mergeHistory(local.history, remote.history)
                     if (local.version >= remote.version) {
                         updateCategories(
-                            local.copy(chapters = mergeChapters(local.chapters, remote.chapters)),
+                            local.copy(chapters = mergedChapters, history = mergedHistory),
                             localCategoriesMapByOrder,
                         )
                     } else {
                         updateCategories(
-                            remote.copy(chapters = mergeChapters(local.chapters, remote.chapters)),
+                            remote.copy(chapters = mergedChapters, history = mergedHistory),
                             remoteCategoriesMapByOrder,
                         )
                     }
@@ -274,14 +288,16 @@ abstract class SyncService(
                 local != null && remote == null -> updateCategories(local, localCategoriesMapByOrder)
                 local == null && remote != null -> updateCategories(remote, remoteCategoriesMapByOrder)
                 local != null && remote != null -> {
+                    val mergedEpisodes = mergeEpisodes(local.episodes, remote.episodes)
+                    val mergedHistory = mergeAnimeHistory(local.history, remote.history)
                     if (local.version >= remote.version) {
                         updateCategories(
-                            local.copy(episodes = mergeEpisodes(local.episodes, remote.episodes)),
+                            local.copy(episodes = mergedEpisodes, history = mergedHistory),
                             localCategoriesMapByOrder,
                         )
                     } else {
                         updateCategories(
-                            remote.copy(episodes = mergeEpisodes(local.episodes, remote.episodes)),
+                            remote.copy(episodes = mergedEpisodes, history = mergedHistory),
                             remoteCategoriesMapByOrder,
                         )
                     }
@@ -331,6 +347,25 @@ abstract class SyncService(
             )
         }
 
+        fun mergeHighlights(
+            localHighlights: List<BackupNovelHighlight>,
+            remoteHighlights: List<BackupNovelHighlight>,
+        ): List<BackupNovelHighlight> {
+            return (localHighlights + remoteHighlights).distinctBy {
+                listOf(it.chapterUrl, it.blockIndex, it.charStart, it.normalizedText)
+            }
+        }
+
+        fun selectNewerBookState(
+            localState: BackupNovelBookState?,
+            remoteState: BackupNovelBookState?,
+        ): BackupNovelBookState? = when {
+            localState == null -> remoteState
+            remoteState == null -> localState
+            localState.updatedAt >= remoteState.updatedAt -> localState
+            else -> remoteState
+        }
+
         val mergedList = (localNovelMap.keys + remoteNovelMap.keys).distinct().mapNotNull { compositeKey ->
             val local = localNovelMap[compositeKey]
             val remote = remoteNovelMap[compositeKey]
@@ -339,10 +374,30 @@ abstract class SyncService(
                 local != null && remote == null -> updateCategories(local, localCategoriesMapByOrder)
                 local == null && remote != null -> updateCategories(remote, remoteCategoriesMapByOrder)
                 local != null && remote != null -> {
+                    val mergedChapters = mergeChapters(local.chapters, remote.chapters)
+                    val mergedHistory = mergeHistory(local.history, remote.history)
+                    val mergedHighlights = mergeHighlights(local.highlights, remote.highlights)
+                    val mergedBookState = selectNewerBookState(local.bookState, remote.bookState)
                     if (local.version >= remote.version) {
-                        updateCategories(local, localCategoriesMapByOrder)
+                        updateCategories(
+                            local.copy(
+                                chapters = mergedChapters,
+                                history = mergedHistory,
+                                highlights = mergedHighlights,
+                                bookState = mergedBookState,
+                            ),
+                            localCategoriesMapByOrder,
+                        )
                     } else {
-                        updateCategories(remote, remoteCategoriesMapByOrder)
+                        updateCategories(
+                            remote.copy(
+                                chapters = mergedChapters,
+                                history = mergedHistory,
+                                highlights = mergedHighlights,
+                                bookState = mergedBookState,
+                            ),
+                            remoteCategoriesMapByOrder,
+                        )
                     }
                 }
                 else -> null
@@ -354,6 +409,69 @@ abstract class SyncService(
         }
 
         return mergedList
+    }
+
+    protected fun mergeHistory(
+        localHistory: List<BackupHistory>,
+        remoteHistory: List<BackupHistory>,
+    ): List<BackupHistory> {
+        val localMap = localHistory.associateBy { it.url }
+        val remoteMap = remoteHistory.associateBy { it.url }
+        return (localMap.keys + remoteMap.keys).distinct().mapNotNull { url ->
+            val local = localMap[url]
+            val remote = remoteMap[url]
+            when {
+                local != null && remote == null -> local
+                local == null && remote != null -> remote
+                local != null && remote != null -> BackupHistory(
+                    url = url,
+                    lastRead = max(local.lastRead, remote.lastRead),
+                    readDuration = max(local.readDuration, remote.readDuration),
+                )
+                else -> null
+            }
+        }
+    }
+
+    protected fun mergeAnimeHistory(
+        localHistory: List<BackupAnimeHistory>,
+        remoteHistory: List<BackupAnimeHistory>,
+    ): List<BackupAnimeHistory> {
+        val localMap = localHistory.associateBy { it.url }
+        val remoteMap = remoteHistory.associateBy { it.url }
+        return (localMap.keys + remoteMap.keys).distinct().mapNotNull { url ->
+            val local = localMap[url]
+            val remote = remoteMap[url]
+            when {
+                local != null && remote == null -> local
+                local == null && remote != null -> remote
+                local != null && remote != null -> BackupAnimeHistory(
+                    url = url,
+                    lastRead = max(local.lastRead, remote.lastRead),
+                    readDuration = max(local.readDuration, remote.readDuration),
+                )
+                else -> null
+            }
+        }
+    }
+
+    protected fun mergeReelsWatchHistoryLists(
+        localList: List<BackupReelsWatchHistory>?,
+        remoteList: List<BackupReelsWatchHistory>?,
+    ): List<BackupReelsWatchHistory> {
+        val localMap = localList.orEmpty().associateBy { it.videoId to it.sourceId }
+        val remoteMap = remoteList.orEmpty().associateBy { it.videoId to it.sourceId }
+        return (localMap.keys + remoteMap.keys).distinct().mapNotNull { key ->
+            val local = localMap[key]
+            val remote = remoteMap[key]
+            when {
+                local != null && remote == null -> local
+                local == null && remote != null -> remote
+                local != null && remote != null ->
+                    if (local.watchedAt >= remote.watchedAt) local else remote
+                else -> null
+            }
+        }
     }
 
     /**

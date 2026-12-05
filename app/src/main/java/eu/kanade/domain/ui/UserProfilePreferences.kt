@@ -11,6 +11,7 @@ class UserProfilePreferences(
     private val preferenceStore: PreferenceStore,
 ) {
     fun name() = preferenceStore.getString("user_profile_name", "")
+    fun bio() = preferenceStore.getString("user_profile_bio", "")
     fun avatarUrl() = preferenceStore.getString("user_profile_avatar_url", "")
     fun lastOpenedTime() = preferenceStore.getLong("user_profile_last_opened", 0L)
     fun totalLaunches() = preferenceStore.getLong("user_profile_total_launches", 0L)

@@ -43,8 +43,8 @@ internal fun Modifier.auroraGlassBar(
         val hazeStyle = HazeBlurStyle {
             backgroundColor(colors.background)
             colorEffects(listOf(HazeColorEffect.tint(colors.surface.copy(alpha = 0.65f))))
-            blurRadius(24.dp)
-            noiseFactor(0.12f)
+            blurRadius(12.dp)
+            noiseFactor(0f)
         }
         Modifier.hazeBlur(input = HazeInput.Sources(hazeState), style = hazeStyle)
     } else {
@@ -58,16 +58,10 @@ internal fun Modifier.auroraGlassBar(
     return if (colors.isDark) {
         this
             .shadow(
-                elevation = 10.dp,
+                elevation = 6.dp,
                 shape = shape,
                 ambientColor = Color.White.copy(alpha = 0.12f),
                 spotColor = Color.White.copy(alpha = 0.08f),
-            )
-            .shadow(
-                elevation = 3.dp,
-                shape = shape,
-                ambientColor = Color.White.copy(alpha = 0.18f),
-                spotColor = Color.White.copy(alpha = 0.12f),
             )
             .clip(shape)
             // Opaque base under the frost: on first frames after navigation

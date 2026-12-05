@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -570,6 +571,30 @@ private fun FeedToolbar(
             Text(updatedLabel, color = colors.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.weight(1f))
+        val navigator = LocalNavigator.currentOrThrow
+        Box(
+            modifier = Modifier
+                .padding(end = 8.dp)
+                .auroraHeaderIconSurface(colors = colors)
+                .size(44.dp)
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(bounded = false, radius = 22.dp),
+                    onClick = {
+                        appHaptics.tap()
+                        navigator.push(SwipeDiscoveryScreen(state.mediaType.key))
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                androidx.compose.material.icons.Icons.Outlined.Explore,
+                contentDescription = stringResource(MR.strings.swipe_title),
+                tint = colors.accent,
+                modifier = Modifier.size(22.dp),
+            )
+        }
         Box(
             modifier = Modifier
                 .auroraHeaderIconSurface(colors = colors)

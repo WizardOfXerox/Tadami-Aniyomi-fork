@@ -89,6 +89,25 @@ import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.LocalAppHaptics
 
+private val MontserratBoldFontFamily = FontFamily(Font(R.font.montserrat_bold))
+private val HeroCardShape = RoundedCornerShape(20.dp)
+private val RecentCardShape = RoundedCornerShape(18.dp)
+private val RecentPosterShape = RoundedCornerShape(16.dp)
+private val RecentLightCardFillBrush = Brush.verticalGradient(
+    listOf(
+        Color.White.copy(alpha = 0.78f),
+        Color.White.copy(alpha = 0.68f),
+        Color.White.copy(alpha = 0.60f),
+    ),
+)
+private val RecentLightCardBorderBrush = Brush.verticalGradient(
+    listOf(
+        Color.White.copy(alpha = 0.75f),
+        Color.White.copy(alpha = 0.28f),
+        Color.White.copy(alpha = 0.12f),
+    ),
+)
+
 @androidx.compose.runtime.Immutable
 internal class HomeHeroVisuals(
     val overlayGradient: Brush,
@@ -204,7 +223,7 @@ internal fun HeroSection(
     }
     val auroraAdaptiveSpec = rememberAuroraAdaptiveSpec()
     val contentMaxWidthDp = auroraAdaptiveSpec.updatesMaxWidthDp ?: auroraAdaptiveSpec.entryMaxWidthDp
-    val heroCardShape = RoundedCornerShape(20.dp)
+    val heroCardShape = HeroCardShape
 
     val visuals = rememberHomeHeroVisuals(colors = colors, isEInkMode = isEInkMode)
 
@@ -291,7 +310,7 @@ internal fun HeroSection(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     baseStyle = TextStyle(
                         fontSize = if (compact) 20.sp else 28.sp,
-                        fontFamily = FontFamily(Font(R.font.montserrat_bold)),
+                        fontFamily = MontserratBoldFontFamily,
                         lineHeight = if (compact) 25.sp else 34.sp,
                         lineBreak = LineBreak.Heading,
                         shadow = visuals.textShadow,
@@ -545,8 +564,8 @@ internal fun HomeHubRecentPosterCard(
     val surfaceSpec = remember(colors.isDark) {
         resolveHomeHubRecentPosterSurfaceSpec(colors.isDark)
     }
-    val cardShape = RoundedCornerShape(18.dp)
-    val posterShape = RoundedCornerShape(16.dp)
+    val cardShape = RecentCardShape
+    val posterShape = RecentPosterShape
     val fallbackPainter = rememberThemeAwareCoverErrorPainter(
         variant = AuroraCoverPlaceholderVariant.Portrait,
     )
@@ -672,24 +691,12 @@ internal fun HomeHubRecentPosterCard(
                     )
                 }
                 .background(
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.78f),
-                            Color.White.copy(alpha = 0.68f),
-                            Color.White.copy(alpha = 0.60f),
-                        ),
-                    ),
+                    brush = RecentLightCardFillBrush,
                     shape = cardShape,
                 )
                 .border(
                     width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.75f),
-                            Color.White.copy(alpha = 0.28f),
-                            Color.White.copy(alpha = 0.12f),
-                        ),
-                    ),
+                    brush = RecentLightCardBorderBrush,
                     shape = cardShape,
                 )
                 .clip(cardShape)

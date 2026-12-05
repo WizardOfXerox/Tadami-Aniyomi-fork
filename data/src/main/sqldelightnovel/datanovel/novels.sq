@@ -94,10 +94,35 @@ WHERE favorite = 1;
 getReadNovelNotInLibrary:
 SELECT *
 FROM novels
+WHERE favorite = 0 AND (
+    _id IN (
+        SELECT DISTINCT novel_chapters.novel_id
+        FROM novel_chapters
+        WHERE read = 1 OR last_page_read != 0
+    )
+    OR _id IN (
+        SELECT DISTINCT novel_chapters.novel_id
+        FROM novel_chapters
+        JOIN novel_history ON novel_chapters._id = novel_history.chapter_id
+        WHERE novel_history.last_read > 0
+    )
+    OR _id IN (
+        SELECT novel_books.novel_id
+        FROM novel_books
+        WHERE novel_books.char_offset > 0
+           OR novel_books.block_index > 0
+           OR novel_books.last_chapter_id IS NOT NULL
+    )
+);
+
+getHistoryNovelNotInLibrary:
+SELECT *
+FROM novels
 WHERE favorite = 0 AND _id IN (
     SELECT DISTINCT novel_chapters.novel_id
     FROM novel_chapters
-    WHERE read = 1 OR last_page_read != 0
+    JOIN novel_history ON novel_chapters._id = novel_history.chapter_id
+    WHERE novel_history.last_read > 0
 );
 
 getAllNovel:

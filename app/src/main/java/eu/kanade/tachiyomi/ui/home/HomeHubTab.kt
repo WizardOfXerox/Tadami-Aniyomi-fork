@@ -1400,72 +1400,114 @@ object HomeHubTab : Tab {
             }
         }
 
+        val appTheme by uiPreferences.appTheme().collectAsStateWithLifecycle()
+        val homeLayoutStyle by uiPreferences.homeLayoutStyle().collectAsStateWithLifecycle()
+
         // Stack: home content (render-effect blurred while the nickname editor is open)
         // followed by the nickname editor overlay. The blur is applied directly to the
         // home layer, so everything under the editor window is genuinely blurred.
         Box(modifier = Modifier.fillMaxSize()) {
             val homeContent: @Composable () -> Unit = {
-                TabbedScreenAurora(
-                    titleRes = null,
-                    tabs = tabs,
-                    state = pagerState,
-                    mangaSearchQuery = mangaSearchQuery,
-                    onChangeMangaSearchQuery = { mangaSearchQuery = it },
-                    animeSearchQuery = when (sections.getOrNull(displayedTabIndex)) {
-                        HomeHubSection.Novel -> novelSearchQuery
-                        else -> animeSearchQuery
-                    },
-                    onChangeAnimeSearchQuery = {
-                        when (sections.getOrNull(displayedTabIndex)) {
-                            HomeHubSection.Novel -> novelSearchQuery = it
-                            else -> animeSearchQuery = it
-                        }
-                    },
-                    isMangaTab = { index -> sections.getOrNull(index) == HomeHubSection.Manga },
-                    showCompactHeader = true,
-                    showTabs = false,
-                    applyStatusBarsPadding = false,
-                    instantTabSwitching = false,
-                    beyondViewportPageCount = beyondViewportPageCount,
-                    backgroundOverlay = {
-                        eu.kanade.presentation.easteregg.crystal.CrystalSilkBackdrop(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(340.dp)
-                                .align(Alignment.TopCenter),
-                            openCanvas = true,
-                        )
-                    },
-                    extraHeaderContent = {
-                        HomeHubPinnedHeader(
-                            headerOffsetPxProvider = headerOffsetPxProvider,
-                            onHeightMeasured = onHeaderHeightMeasured,
-                            greeting = headerGreeting,
-                            userName = headerDisplayUserName,
-                            userAvatar = headerUserAvatar,
-                            avatarFrameStyleKey = avatarFrameStyleKey,
-                            homeBadgeStyleKey = homeBadgeStyleKey,
-                            profileTitleKey = profileTitleKey,
-                            nicknameStyle = nicknameStyle,
-                            greetingStyle = greetingStyle,
-                            showGreeting = showHomeGreeting && headerGreetingReady,
-                            showNameEditHint = showNameEditHint,
-                            currentStreak = currentStreak,
-                            showStreak = showHomeStreak,
-                            streakStyle = homeStreakCounterStyle,
-                            greetingAlignRight = homeHeaderGreetingAlignRight,
-                            nicknameAlignRight = homeHeaderNicknameAlignRight,
-                            homeHeaderLayout = homeHeaderLayout,
-                            tabs = tabs,
-                            selectedIndex = displayedTabIndex,
-                            onTabSelected = onSectionSelected,
-                            onAvatarClick = onHeaderAvatarClick,
-                            onNameClick = onHeaderNameClick,
-                            onGreetingClick = onHeaderGreetingClick,
-                            onStreakClick = onHeaderStreakClick,
-                        )
-                    },
-                )
+                if (appTheme.isAuroraStyle && homeLayoutStyle == eu.kanade.domain.ui.model.HomeLayoutStyle.COMICK) {
+                    val animeState by animeScreenModel.state.collectAsStateWithLifecycle()
+                    val mangaState by mangaScreenModel.state.collectAsStateWithLifecycle()
+                    val novelState by novelScreenModel.state.collectAsStateWithLifecycle()
+                    val updatesModel = HomeHubTab.rememberScreenModel {
+                        eu.kanade.tachiyomi.ui.home.comick.ComickHomeUpdatesModel()
+                    }
+                    val updatesState by updatesModel.state.collectAsStateWithLifecycle()
+                    val navigator = cafe.adriel.voyager.navigator.LocalNavigator.current
+                    eu.kanade.tachiyomi.ui.home.comick.ComickHomeContent(
+                        animeState = animeState,
+                        mangaState = mangaState,
+                        novelState = novelState,
+                        updatesState = updatesState,
+                        showAnime = showAnimeSection,
+                        showManga = showMangaSection,
+                        showNovel = showNovelSection,
+                        onResumeAnimeHero = { animeScreenModel.playHeroEpisode(context) },
+                        onResumeMangaHero = { mangaScreenModel.readHeroChapter(context) },
+                        onResumeNovelHero = {
+                            novelScreenModel.getHeroChapterId()?.let { chapterId ->
+                                navigator?.push(eu.kanade.tachiyomi.ui.reader.novel.NovelReaderScreen(chapterId))
+                            }
+                        },
+                        onRefreshDiscovery = { filter ->
+                            when (filter) {
+                                eu.kanade.tachiyomi.ui.home.comick.ComickMediaFilter.ANIME -> animeScreenModel.rotateOrRefreshDiscovery()
+                                eu.kanade.tachiyomi.ui.home.comick.ComickMediaFilter.MANGA -> mangaScreenModel.rotateOrRefreshDiscovery()
+                                eu.kanade.tachiyomi.ui.home.comick.ComickMediaFilter.NOVEL -> novelScreenModel.rotateOrRefreshDiscovery()
+                                eu.kanade.tachiyomi.ui.home.comick.ComickMediaFilter.ALL -> {
+                                    if (showAnimeSection) animeScreenModel.rotateOrRefreshDiscovery()
+                                    if (showMangaSection) mangaScreenModel.rotateOrRefreshDiscovery()
+                                    if (showNovelSection) novelScreenModel.rotateOrRefreshDiscovery()
+                                }
+                            }
+                        },
+                    )
+                } else {
+                    TabbedScreenAurora(
+                        titleRes = null,
+                        tabs = tabs,
+                        state = pagerState,
+                        mangaSearchQuery = mangaSearchQuery,
+                        onChangeMangaSearchQuery = { mangaSearchQuery = it },
+                        animeSearchQuery = when (sections.getOrNull(displayedTabIndex)) {
+                            HomeHubSection.Novel -> novelSearchQuery
+                            else -> animeSearchQuery
+                        },
+                        onChangeAnimeSearchQuery = {
+                            when (sections.getOrNull(displayedTabIndex)) {
+                                HomeHubSection.Novel -> novelSearchQuery = it
+                                else -> animeSearchQuery = it
+                            }
+                        },
+                        isMangaTab = { index -> sections.getOrNull(index) == HomeHubSection.Manga },
+                        showCompactHeader = true,
+                        showTabs = false,
+                        applyStatusBarsPadding = false,
+                        instantTabSwitching = false,
+                        beyondViewportPageCount = beyondViewportPageCount,
+                        backgroundOverlay = {
+                            eu.kanade.presentation.easteregg.crystal.CrystalSilkBackdrop(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(340.dp)
+                                    .align(Alignment.TopCenter),
+                                openCanvas = true,
+                            )
+                        },
+                        extraHeaderContent = {
+                            HomeHubPinnedHeader(
+                                headerOffsetPxProvider = headerOffsetPxProvider,
+                                onHeightMeasured = onHeaderHeightMeasured,
+                                greeting = headerGreeting,
+                                userName = headerDisplayUserName,
+                                userAvatar = headerUserAvatar,
+                                avatarFrameStyleKey = avatarFrameStyleKey,
+                                homeBadgeStyleKey = homeBadgeStyleKey,
+                                profileTitleKey = profileTitleKey,
+                                nicknameStyle = nicknameStyle,
+                                greetingStyle = greetingStyle,
+                                showGreeting = showHomeGreeting && headerGreetingReady,
+                                showNameEditHint = showNameEditHint,
+                                currentStreak = currentStreak,
+                                showStreak = showHomeStreak,
+                                streakStyle = homeStreakCounterStyle,
+                                greetingAlignRight = homeHeaderGreetingAlignRight,
+                                nicknameAlignRight = homeHeaderNicknameAlignRight,
+                                homeHeaderLayout = homeHeaderLayout,
+                                tabs = tabs,
+                                selectedIndex = displayedTabIndex,
+                                onTabSelected = onSectionSelected,
+                                onAvatarClick = onHeaderAvatarClick,
+                                onNameClick = onHeaderNameClick,
+                                onGreetingClick = onHeaderGreetingClick,
+                                onStreakClick = onHeaderStreakClick,
+                            )
+                        },
+                    )
+                }
             }
             homeContent()
 

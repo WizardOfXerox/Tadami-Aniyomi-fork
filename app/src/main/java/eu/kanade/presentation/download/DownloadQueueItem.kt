@@ -85,6 +85,8 @@ val LocalDownloadQueueNarutoRunnerEnabled = staticCompositionLocalOf { true }
 fun DownloadQueueItem(
     item: DownloadQueueUiItem,
     onClickEntry: (() -> Unit)? = null,
+    onPauseOrResume: (() -> Unit)? = null,
+    pauseOrResumeLabel: String? = null,
     onMoveToTop: (() -> Unit)? = null,
     onMoveToBottom: (() -> Unit)? = null,
     onCancel: (() -> Unit)? = null,
@@ -224,18 +226,44 @@ fun DownloadQueueItem(
                     )
                 }
 
-                if (statusLineText.isNotEmpty()) {
-                    Text(
-                        text = statusLineText,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                        color = statusColor.copy(alpha = 0.88f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                if (statusLineText.isNotEmpty() || item.turboBadge.isNotBlank()) {
+                    Row(
                         modifier = Modifier.padding(top = 3.dp),
-                    )
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (statusLineText.isNotEmpty()) {
+                            Text(
+                                text = statusLineText,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 12.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                ),
+                                color = statusColor.copy(alpha = 0.88f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (item.turboBadge.isNotBlank()) {
+                            Surface(
+                                color = statusColor.copy(alpha = 0.12f),
+                                contentColor = statusColor,
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(0.5.dp, statusColor.copy(alpha = 0.3f)),
+                            ) {
+                                Text(
+                                    text = item.turboBadge,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                    }
                 }
 
                 if (progressDetailText.isNotEmpty()) {
@@ -271,6 +299,36 @@ fun DownloadQueueItem(
                             .fillMaxWidth()
                             .padding(top = 6.dp),
                     )
+                    if (item.partProgress.size > 1 &&
+                        (
+                            item.status == DownloadQueueUiModel.QueueStatus.DOWNLOADING ||
+                                item.status == DownloadQueueUiModel.QueueStatus.QUEUED
+                            )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            item.partProgress.forEach { partFraction ->
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(statusColor.copy(alpha = 0.14f)),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(partFraction.coerceIn(0f, 1f))
+                                            .height(3.dp)
+                                            .background(statusColor.copy(alpha = 0.85f)),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -309,6 +367,8 @@ fun DownloadQueueItem(
                     DownloadQueueActionMenu(
                         expanded = menuExpanded,
                         onDismiss = { menuExpanded = false },
+                        onPauseOrResume = onPauseOrResume,
+                        pauseOrResumeLabel = pauseOrResumeLabel,
                         onMoveToTop = onMoveToTop,
                         onMoveToBottom = onMoveToBottom,
                         onCancel = onCancel,

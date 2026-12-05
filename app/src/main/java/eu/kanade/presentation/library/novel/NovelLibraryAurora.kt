@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -44,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +74,7 @@ import eu.kanade.presentation.components.rememberCoverReloadTick
 import eu.kanade.presentation.components.resolveAuroraCardOverlaySpec
 import eu.kanade.presentation.entries.components.AuroraEntryDropdownMenu
 import eu.kanade.presentation.entries.components.AuroraEntryDropdownMenuItem
+import eu.kanade.presentation.library.components.staggeredGlobalSearchItem
 import eu.kanade.presentation.entries.components.aurora.rememberAuroraPosterColorFilter
 import eu.kanade.presentation.library.AURORA_LARGE_GRID_PERFORMANCE_THRESHOLD
 import eu.kanade.presentation.library.components.AuroraLibraryListBadgeData
@@ -78,12 +82,16 @@ import eu.kanade.presentation.library.components.AuroraLibraryListRow
 import eu.kanade.presentation.library.components.AuroraLibraryListRowDivider
 import eu.kanade.presentation.library.components.EntryCompactGridItem
 import eu.kanade.presentation.library.components.EntrySelectionCheckBadge
+import eu.kanade.presentation.library.components.EntryStaggeredGridItem
 import eu.kanade.presentation.library.components.GlobalSearchItem
 import eu.kanade.presentation.library.components.GlowContourLibraryGridItem
 import eu.kanade.presentation.library.components.LanguageBadge
 import eu.kanade.presentation.library.components.LazyLibraryGrid
+import eu.kanade.presentation.library.components.LazyLibraryStaggeredGrid
+import eu.kanade.presentation.library.components.LocalPanoramaCoverMode
 import eu.kanade.presentation.library.components.PinnedBadge
 import eu.kanade.presentation.library.components.PinnedSectionHeader
+import eu.kanade.presentation.library.components.TrackerScoreBadge
 import eu.kanade.presentation.library.components.UnviewedBadge
 import eu.kanade.presentation.library.components.containsAtLeastMatches
 import eu.kanade.presentation.library.components.idsToHashSet
@@ -194,6 +202,8 @@ fun NovelLibraryAuroraContent(
     val showDownloadBadge by libraryPreferences.downloadBadge().collectAsStateWithLifecycle()
     val showUnreadBadge by libraryPreferences.unreadBadge().collectAsStateWithLifecycle()
     val showLanguageBadge by libraryPreferences.languageBadge().collectAsStateWithLifecycle()
+    val panoramaCoverMode by remember(libraryPreferences) { libraryPreferences.panoramaCoverMode() }
+        .collectAsStateWithLifecycle()
     val configuredTitleMaxLines by remember(libraryPreferences) { libraryPreferences.titleMaxLines() }
         .collectAsStateWithLifecycle()
     val resolvedTitleMaxLines = configuredTitleMaxLines.coerceIn(1, 4)
@@ -263,11 +273,96 @@ fun NovelLibraryAuroraContent(
         return
     }
 
+    CompositionLocalProvider(LocalPanoramaCoverMode provides panoramaCoverMode) {
     Box(
         modifier = Modifier
             .fillMaxSize(),
     ) {
-        if (displaySpec.isList) {
+        if (displayMode == LibraryDisplayMode.StaggeredGrid) {
+            LazyLibraryStaggeredGrid(
+                columns = safeColumns,
+                adaptiveMinCellDp = displaySpec.adaptiveMinCellDp ?: 140,
+                contentPadding = contentPadding,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .auroraCenteredMaxWidth(auroraAdaptiveSpec.listMaxWidthDp),
+            ) {
+                if (showInlineHeader) {
+                    item(span = StaggeredGridItemSpan.FullLine) {
+                        InlineNovelLibraryHeader(
+                            isSearchActive = isSearchActive,
+                            searchQuery = searchQuery.orEmpty(),
+                            onSearchQueryChange = onSearchQueryChange,
+                            onSearchClick = { onSearchQueryChange(searchQuery ?: "") },
+                            onSearchClose = { onSearchQueryChange(null) },
+                            hasActiveFilters = hasActiveFilters,
+                            onFilterClicked = onFilterClicked,
+                            onRefresh = onRefresh,
+                            onGlobalUpdate = onGlobalUpdate,
+                            onOpenRandomEntry = onOpenRandomEntry,
+                            onImportEpub = onImportEpub,
+                            onImportFolder = onImportFolder,
+                            modifier = Modifier.auroraCenteredMaxWidth(auroraAdaptiveSpec.listMaxWidthDp),
+                        )
+                    }
+                }
+                staggeredGlobalSearchItem(searchQuery, onGlobalSearchClicked)
+                staggeredItems(
+                    items = items,
+                    key = { it.id },
+                    contentType = { "novel_library_staggered_grid_item" },
+                ) { item ->
+                    val badgeState = resolveNovelLibraryBadgeState(
+                        item = item,
+                        showDownloadBadge = showDownloadBadge,
+                        downloadedNovelIds = emptySet(),
+                        showUnreadBadge = showUnreadBadge,
+                        showLanguageBadge = showLanguageBadge,
+                        sourceLanguage = item.sourceLanguage,
+                    )
+                    val coverData = remember(item) {
+                        item.coverNovel?.asNovelCover() ?: NovelCover(
+                            novelId = item.id,
+                            sourceId = 0,
+                            isNovelFavorite = true,
+                            url = null,
+                            lastModified = 0,
+                        )
+                    }
+                    EntryStaggeredGridItem(
+                        itemId = item.id,
+                        title = item.title,
+                        subtitle = if (item.totalChapters > 0) "${item.readCount}/${item.totalChapters}" else null,
+                        coverData = coverData,
+                        isSelected = selectedIds.contains(item.id),
+                        isPinned = item.pinned,
+                        onClick = { onClickNovelItem(item) },
+                        onLongClick = { onLongClickNovelItem?.invoke(item) },
+                        customCover = if (item is NovelLibraryItem.Series &&
+                            item.librarySeries.series.coverMode == SeriesCoverMode.AUTO
+                        ) {
+                            { SeriesStackedCoverCard(covers = item.covers, isSelected = selectedIds.contains(item.id)) }
+                        } else {
+                            null
+                        },
+                        badgeContent = {
+                            if (badgeState.showDownloaded) {
+                                Badge(
+                                    text = stringResource(AYMR.strings.aurora_downloaded),
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                    textColor = MaterialTheme.colorScheme.onTertiary,
+                                )
+                            }
+                            badgeState.unreadCount?.let { UnviewedBadge(count = it) }
+                            TrackerScoreBadge(scoreText = badgeState.trackerScoreText)
+                            badgeState.language?.let {
+                                LanguageBadge(isLocal = false, sourceLanguage = it)
+                            }
+                        },
+                    )
+                }
+            }
+        } else if (displaySpec.isList) {
             FastScrollLazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -552,7 +647,9 @@ fun NovelLibraryAuroraContent(
                             modifier = if (useGlowContourCards) {
                                 Modifier
                             } else {
-                                Modifier.aspectRatio(displaySpec.gridCardAspectRatio)
+                                Modifier.aspectRatio(
+                                    if (panoramaCoverMode) 1.55f else displaySpec.gridCardAspectRatio,
+                                )
                             },
                             coverHeightFraction = displaySpec.gridCoverHeightFraction,
                             onNovelClicked = { onClickNovelItem(item) },
@@ -572,6 +669,7 @@ fun NovelLibraryAuroraContent(
                 }
             }
         }
+    }
     }
 }
 
@@ -636,6 +734,7 @@ private fun NovelLibraryCompactGridItem(
             UnviewedBadge(count = badgeState.unreadCount ?: 0L)
         },
         coverBadgeEnd = {
+            TrackerScoreBadge(scoreText = badgeState.trackerScoreText)
             badgeState.language?.let {
                 LanguageBadge(
                     isLocal = false,
@@ -730,7 +829,7 @@ private fun NovelLibraryAuroraCard(
             subtitle = progressText,
             coverData = coverData,
             progressPercent = progressPercent,
-            cardAspectRatio = 0.76f,
+            cardAspectRatio = if (LocalPanoramaCoverMode.current) 1.55f else 0.76f,
             cornerIndicatorState = cornerIndicatorState,
             textSpec = textSpec,
             enabledAuras = enabledAuras,
@@ -803,6 +902,7 @@ private fun NovelLibraryAuroraCard(
             },
             topEndBadge = topEndBadge,
             menuContent = null,
+            enabledAuras = enabledAuras,
         )
     } else {
         NovelLibraryAuroraCoverOnlyCard(
@@ -869,6 +969,14 @@ private fun NovelAuroraBadgeGroup(
             Badge(
                 // H12: locale-sensitive uppercase() mangled ISO language codes.
                 text = it.uppercase(java.util.Locale.ROOT),
+                color = badgeContainerColor,
+                textColor = badgeTextColor,
+                shape = RoundedCornerShape(4.dp),
+            )
+        }
+        badgeState.trackerScoreText?.let { score ->
+            Badge(
+                text = "★ $score",
                 color = badgeContainerColor,
                 textColor = badgeTextColor,
                 shape = RoundedCornerShape(4.dp),
@@ -1063,7 +1171,7 @@ private fun NovelLibraryAuroraCoverOnlyCard(
 }
 
 private fun NovelLibraryBadgeState.hasBadge(): Boolean {
-    return showDownloaded || unreadCount != null || language != null
+    return showDownloaded || unreadCount != null || language != null || !trackerScoreText.isNullOrBlank()
 }
 
 @Composable

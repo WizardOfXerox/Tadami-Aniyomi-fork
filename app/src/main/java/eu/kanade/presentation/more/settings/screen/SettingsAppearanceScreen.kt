@@ -25,11 +25,8 @@ import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import eu.kanade.domain.tutorial.TutorialPreferences
-import eu.kanade.domain.tutorial.model.TutorialMode
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.UserProfilePreferences
-import eu.kanade.domain.ui.model.AnimeMetadataSource
 import eu.kanade.domain.ui.model.AuroraTitleHeroCtaMode
 import eu.kanade.domain.ui.model.BottomNavAppearance
 import eu.kanade.domain.ui.model.EInkProfile
@@ -44,7 +41,6 @@ import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.domain.ui.model.TitleScreenStyle
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
-import eu.kanade.presentation.entries.translation.googleTranslationSourceLanguageFamilyOptions
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.appearance.AppLanguageScreen
 import eu.kanade.presentation.more.settings.settingsSubtitleColor
@@ -57,8 +53,6 @@ import eu.kanade.presentation.reader.novel.buildNovelReaderFontCatalog
 import eu.kanade.presentation.reader.novel.importNovelReaderCustomFont
 import eu.kanade.presentation.reader.novel.removeNovelReaderCustomFont
 import eu.kanade.presentation.theme.rememberAppFontFamily
-import eu.kanade.presentation.tutorial.CoachTipRegistry
-import eu.kanade.tachiyomi.animesource.AnimeFeedSource
 import eu.kanade.tachiyomi.ui.home.HomeHeaderLayoutEditorScreen
 import eu.kanade.tachiyomi.ui.reader.novel.setting.NovelReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
@@ -70,10 +64,10 @@ import kotlinx.collections.immutable.toPersistentList
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.data.achievement.handler.AchievementHandler
 import tachiyomi.domain.achievement.model.AchievementEvent
-import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.HapticFeedbackMode
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -89,20 +83,18 @@ object SettingsAppearanceScreen : SearchableSettings {
     override fun getPreferences(): List<Preference> {
         val uiPreferences = remember { Injekt.get<UiPreferences>() }
         val userProfilePreferences = remember { Injekt.get<UserProfilePreferences>() }
-        val tutorialPreferences = remember { Injekt.get<TutorialPreferences>() }
 
         return listOf(
             getThemeGroup(uiPreferences = uiPreferences),
             getAppInterfaceGroup(uiPreferences = uiPreferences),
             getNavigationGroup(uiPreferences = uiPreferences),
+            getTabScrollSpeedGroup(uiPreferences = uiPreferences),
             getHomeScreenGroup(
                 uiPreferences = uiPreferences,
                 userProfilePreferences = userProfilePreferences,
             ),
             getTitleScreensGroup(uiPreferences = uiPreferences),
             getFontsGroup(uiPreferences = uiPreferences),
-            getTutorialGroup(tutorialPreferences = tutorialPreferences),
-            getMetadataGroup(uiPreferences = uiPreferences),
         )
     }
 
@@ -220,6 +212,13 @@ object SettingsAppearanceScreen : SearchableSettings {
                         subtitle = stringResource(AYMR.strings.pref_aurora_finished_stamp_summary),
                     ),
                 )
+                add(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = uiPreferences.dynamicCoverTheme(),
+                        title = stringResource(AYMR.strings.pref_dynamic_cover_theme),
+                        subtitle = stringResource(AYMR.strings.pref_dynamic_cover_theme_summary),
+                    ),
+                )
             }.toPersistentList(),
         )
     }
@@ -236,13 +235,6 @@ object SettingsAppearanceScreen : SearchableSettings {
         val formattedNow = remember(dateFormat) {
             UiPreferences.dateFormat(dateFormat).format(now)
         }
-
-        val animeSourceManager = remember { Injekt.get<AnimeSourceManager>() }
-        val animeSources by animeSourceManager.sources.collectAsStateWithLifecycle(initialValue = emptyList())
-        val hasReelsSources = remember(animeSources) {
-            animeSources.any { it is AnimeFeedSource }
-        }
-        val showReelsVideoFeed by uiPreferences.showReelsVideoFeed().collectAsState()
 
         return Preference.PreferenceGroup(
             title = stringResource(AYMR.strings.pref_category_app_interface),
@@ -309,24 +301,16 @@ object SettingsAppearanceScreen : SearchableSettings {
                         subtitle = stringResource(AYMR.strings.pref_show_achievement_notifications_summary),
                     ),
                 )
-                if (hasReelsSources) {
-                    add(
-                        Preference.PreferenceItem.SwitchPreference(
-                            preference = uiPreferences.showReelsVideoFeed(),
-                            title = stringResource(MR.strings.pref_enable_reels_video_feed),
-                            subtitle = stringResource(MR.strings.pref_enable_reels_video_feed_summary),
-                        ),
-                    )
-                    if (showReelsVideoFeed) {
-                        add(
-                            Preference.PreferenceItem.SwitchPreference(
-                                preference = uiPreferences.showReelsInLibrary(),
-                                title = stringResource(MR.strings.pref_show_reels_in_library),
-                                subtitle = stringResource(MR.strings.pref_show_reels_in_library_summary),
-                            ),
-                        )
-                    }
-                }
+                add(
+                    Preference.PreferenceItem.ListPreference(
+                        preference = uiPreferences.hapticFeedbackMode(),
+                        entries = HapticFeedbackMode.entries
+                            .associateWith { stringResource(it.titleRes) }
+                            .toImmutableMap(),
+                        title = stringResource(MR.strings.pref_haptic_feedback),
+                        subtitle = stringResource(MR.strings.pref_haptic_feedback_summary),
+                    ),
+                )
                 add(
                     Preference.PreferenceItem.ListPreference(
                         preference = uiPreferences.episodeListDensity(),
@@ -387,6 +371,58 @@ object SettingsAppearanceScreen : SearchableSettings {
                     subtitle = stringResource(AYMR.strings.pref_navigation_transition_mode_summary),
                 ),
             ),
+        )
+    }
+
+    @Composable
+    private fun getTabScrollSpeedGroup(
+        uiPreferences: UiPreferences,
+    ): Preference.PreferenceGroup {
+        val minStep = eu.kanade.domain.ui.model.TabScrollSpeedConfig.MIN_PERCENT / 10
+        val maxStep = eu.kanade.domain.ui.model.TabScrollSpeedConfig.MAX_PERCENT / 10
+        val stepCount = (maxStep - minStep - 1).coerceAtLeast(0)
+
+        val items = buildList<Preference.PreferenceItem<out Any>> {
+            eu.kanade.domain.ui.model.AppTabScrollKey.entries.forEach { tabKey ->
+                val pref = eu.kanade.domain.ui.model.TabScrollSpeedConfig.preferenceFor(uiPreferences, tabKey)
+                val percent by pref.collectAsState()
+                val coerced = eu.kanade.domain.ui.model.TabScrollSpeedConfig.coercePercent(percent)
+                val label = "${tabKey.label} scroll speed"
+                val formatted = eu.kanade.domain.ui.model.TabScrollSpeedConfig.formatMultiplier(coerced)
+                add(
+                    Preference.PreferenceItem.SliderPreference(
+                        value = (coerced / 10).coerceIn(minStep, maxStep),
+                        title = "$label ($formatted)",
+                        valueRange = minStep..maxStep,
+                        steps = stepCount,
+                        onValueChanged = { stepValue ->
+                            pref.set((stepValue * 10).coerceIn(
+                                eu.kanade.domain.ui.model.TabScrollSpeedConfig.MIN_PERCENT,
+                                eu.kanade.domain.ui.model.TabScrollSpeedConfig.MAX_PERCENT,
+                            ))
+                            true
+                        },
+                    ),
+                )
+            }
+            add(
+                Preference.PreferenceItem.TextPreference(
+                    title = "Reset tab scroll speeds",
+                    subtitle = "Restore all tabs to default 1x speed",
+                    onClick = {
+                        eu.kanade.domain.ui.model.AppTabScrollKey.entries.forEach { tabKey ->
+                            eu.kanade.domain.ui.model.TabScrollSpeedConfig
+                                .preferenceFor(uiPreferences, tabKey)
+                                .set(eu.kanade.domain.ui.model.TabScrollSpeedConfig.DEFAULT_PERCENT)
+                        }
+                    },
+                ),
+            )
+        }
+
+        return Preference.PreferenceGroup(
+            title = "Scroll speed per tab",
+            preferenceItems = items.toPersistentList(),
         )
     }
 
@@ -542,6 +578,15 @@ object SettingsAppearanceScreen : SearchableSettings {
                     ),
                 )
                 add(
+                    Preference.PreferenceItem.ListPreference(
+                        preference = uiPreferences.homeLayoutStyle(),
+                        entries = eu.kanade.domain.ui.model.HomeLayoutStyle.entries
+                            .associateWith { stringResource(it.titleRes) }
+                            .toImmutableMap(),
+                        title = stringResource(AYMR.strings.pref_home_layout_style),
+                    ),
+                )
+                add(
                     Preference.PreferenceItem.SwitchPreference(
                         preference = uiPreferences.disableHomeHeaderScrollHide(),
                         title = stringResource(AYMR.strings.pref_disable_home_header_scroll_hide),
@@ -630,10 +675,6 @@ object SettingsAppearanceScreen : SearchableSettings {
     private fun getTitleScreensGroup(
         uiPreferences: UiPreferences,
     ): Preference.PreferenceGroup {
-        val auroraEntryTranslationPref = uiPreferences.auroraEntryTranslationEnabled()
-        val auroraEntryTranslationLanguagesPref = uiPreferences.auroraEntryTranslationSourceLanguages()
-        val auroraEntryTranslationEnabled by auroraEntryTranslationPref.collectAsState()
-
         return Preference.PreferenceGroup(
             title = stringResource(AYMR.strings.pref_category_title_screens),
             preferenceItems = buildList<Preference.PreferenceItem<out Any>> {
@@ -695,27 +736,6 @@ object SettingsAppearanceScreen : SearchableSettings {
                         subtitle = stringResource(AYMR.strings.pref_always_show_full_chapter_list_novel_summary),
                     ),
                 )
-                add(
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = auroraEntryTranslationPref,
-                        title = stringResource(AYMR.strings.pref_aurora_entry_translation),
-                        subtitle = stringResource(AYMR.strings.pref_aurora_entry_translation_summary),
-                    ),
-                )
-                if (auroraEntryTranslationEnabled) {
-                    add(
-                        Preference.PreferenceItem.MultiSelectListPreference(
-                            preference = auroraEntryTranslationLanguagesPref,
-                            entries = googleTranslationSourceLanguageFamilyOptions()
-                                .associate { it.code to it.label }
-                                .toImmutableMap(),
-                            title = stringResource(AYMR.strings.pref_aurora_entry_translation_source_languages),
-                            subtitle = stringResource(
-                                AYMR.strings.pref_aurora_entry_translation_source_languages_summary,
-                            ),
-                        ),
-                    )
-                }
             }.toPersistentList(),
         )
     }
@@ -827,69 +847,6 @@ object SettingsAppearanceScreen : SearchableSettings {
                     }
                 }
             }.toPersistentList(),
-        )
-    }
-
-    @Composable
-    private fun getMetadataGroup(
-        uiPreferences: UiPreferences,
-    ): Preference.PreferenceGroup {
-        return Preference.PreferenceGroup(
-            title = stringResource(AYMR.strings.pref_category_metadata),
-            preferenceItems = persistentListOf(
-                Preference.PreferenceItem.ListPreference(
-                    preference = uiPreferences.metadataSource(),
-                    entries = AnimeMetadataSource.entries
-                        .associateWith {
-                            when (it) {
-                                AnimeMetadataSource.ANILIST -> "Anilist"
-                                AnimeMetadataSource.SHIKIMORI -> "Shikimori"
-                                AnimeMetadataSource.NONE -> stringResource(MR.strings.off)
-                            }
-                        }
-                        .toImmutableMap(),
-                    title = stringResource(AYMR.strings.pref_anime_metadata_source),
-                    subtitle = stringResource(AYMR.strings.pref_anime_metadata_source_summary),
-                ),
-            ),
-        )
-    }
-
-    @Composable
-    private fun getTutorialGroup(
-        tutorialPreferences: TutorialPreferences,
-    ): Preference.PreferenceGroup {
-        return Preference.PreferenceGroup(
-            title = stringResource(MR.strings.pref_tutorial_category),
-            preferenceItems = persistentListOf(
-                Preference.PreferenceItem.ListPreference(
-                    preference = tutorialPreferences.tutorialMode(),
-                    entries = persistentMapOf(
-                        TutorialMode.GUIDED to stringResource(MR.strings.onboarding_experience_beginner),
-                        TutorialMode.OFF to stringResource(MR.strings.onboarding_experience_expert),
-                    ),
-                    title = stringResource(MR.strings.pref_tutorial_mode),
-                ),
-                Preference.PreferenceItem.TextPreference(
-                    title = stringResource(MR.strings.pref_tutorial_restart_tour),
-                    onClick = {
-                        // Replay the welcome tour: forget tour completion + tour ids.
-                        tutorialPreferences.tourCompleted().set(false)
-                        val tourIds = CoachTipRegistry.tour.map { it.id }.toSet()
-                        tutorialPreferences.shownTips().set(
-                            tutorialPreferences.shownTips().get() - tourIds,
-                        )
-                    },
-                ),
-                Preference.PreferenceItem.TextPreference(
-                    title = stringResource(MR.strings.pref_tutorial_reset_tips),
-                    onClick = {
-                        // Reset every coach mark.
-                        tutorialPreferences.shownTips().set(emptySet())
-                        tutorialPreferences.tourCompleted().set(false)
-                    },
-                ),
-            ),
         )
     }
 }

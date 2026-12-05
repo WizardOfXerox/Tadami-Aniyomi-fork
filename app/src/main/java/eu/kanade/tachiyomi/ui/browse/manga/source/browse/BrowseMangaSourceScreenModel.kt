@@ -582,6 +582,23 @@ class BrowseMangaSourceScreenModel(
         }
     }
 
+    fun bulkAddFavorites(mangas: List<Manga>) {
+        if (mangas.isEmpty()) return
+        screenModelScope.launch {
+            val categories = getCategories()
+            val defaultCategoryId = libraryPreferences.defaultMangaCategory().get()
+            val defaultCategory = categories.find { it.id == defaultCategoryId.toLong() }
+            mangas.filterNot { it.favorite }.forEach { manga ->
+                if (defaultCategory != null) {
+                    moveMangaToCategories(manga, defaultCategory)
+                } else {
+                    moveMangaToCategories(manga)
+                }
+                changeMangaFavorite(manga)
+            }
+        }
+    }
+
     fun addFavorite(manga: Manga) {
         screenModelScope.launch {
             val categories = getCategories()

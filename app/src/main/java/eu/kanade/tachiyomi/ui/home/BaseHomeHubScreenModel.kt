@@ -9,12 +9,16 @@ import eu.kanade.domain.ui.UserProfilePreferences
 import eu.kanade.tachiyomi.ui.discovery.manualRefreshWorkInfoFlow
 import eu.kanade.tachiyomi.util.system.workManager
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.domain.discovery.model.DiscoveryMediaType
@@ -240,4 +244,19 @@ internal fun HomeHubUiState.withInitialDiscoveryPreferences(
         isDiscoveryLoading = enabled && restoredDiscovery.isEmpty(),
         discoveryLastUpdated = lastGenAt,
     )
+}
+
+/**
+ * Emits the first value immediately so initial UI state appears without delay,
+ * then coalesces rapid bursts (e.g. library updates/sync) within [windowMillis].
+ */
+internal fun <T> Flow<T>.coalesceAfterFirst(windowMillis: Long = 200L): Flow<T> = kotlinx.coroutines.flow.channelFlow {
+    var hasEmitted = false
+    this@coalesceAfterFirst.conflate().collectLatest { value ->
+        if (hasEmitted && windowMillis > 0L) {
+            delay(windowMillis)
+        }
+        hasEmitted = true
+        send(value)
+    }
 }

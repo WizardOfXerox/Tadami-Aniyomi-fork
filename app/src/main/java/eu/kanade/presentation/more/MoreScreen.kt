@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.unit.dp
 import com.tadami.aurora.BuildConfig
 import com.tadami.aurora.R
 import eu.kanade.domain.ui.model.NavStyle
@@ -69,6 +70,7 @@ fun MoreScreen(
     onClickOpenLatticeGrid: () -> Unit,
     showReelsEntry: Boolean = false,
     onClickReels: () -> Unit = {},
+    onClickProfile: () -> Unit = {},
     onClickDebugCrystal: () -> Unit = {},
 ) {
     TutorialScreenEntry(TipAnchor.MORE_TAB)
@@ -78,6 +80,14 @@ fun MoreScreen(
         ) {
             item {
                 LogoHeader()
+            }
+            item {
+                eu.kanade.tachiyomi.ui.more.MoreProfileQuickCard(
+                    incognitoMode = incognitoMode,
+                    onToggleIncognito = onIncognitoModeChange,
+                    onOpenProfile = onClickProfile,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
             item {
                 SwitchPreferenceWidget(

@@ -33,6 +33,7 @@ import eu.kanade.tachiyomi.data.backup.create.creators.NovelSourcesBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.PreferenceBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.ReelsFavoritesBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.ReelsFollowsBackupCreator
+import eu.kanade.tachiyomi.data.backup.create.creators.ReelsWatchHistoryBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.TranslationConfigurationBackupCreator
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupAnime
@@ -119,6 +120,7 @@ class BackupCreator(
     private val achievementHandler: AchievementHandler = Injekt.get(),
     private val translationConfigurationBackupCreator: TranslationConfigurationBackupCreator =
         TranslationConfigurationBackupCreator(),
+    private val reelsWatchHistoryBackupCreator: ReelsWatchHistoryBackupCreator? = null,
 ) {
 
     suspend fun backup(uri: Uri, options: BackupOptions): String = backupCreationMutex.withLock {
@@ -158,37 +160,57 @@ class BackupCreator(
             val includeMangaCategories = options.categories && includeMangaType
             val includeNovelCategories = options.categories && includeNovelType
 
-            val nonFavoriteAnime = if (options.readEntries && shouldBackupAnime) {
-                animeRepository.getWatchedAnimeNotInLibrary()
+            val nonFavoriteAnime = if (shouldBackupAnime) {
+                when {
+                    options.readEntries -> animeRepository.getWatchedAnimeNotInLibrary()
+                    options.history -> animeRepository.getHistoryAnimeNotInLibrary()
+                    else -> emptyList()
+                }
             } else {
                 emptyList()
             }
             val backupAnime = BackupDiagnosticLog.measure(context, "collect_anime") {
                 backupAnimes(
-                    animes = if (shouldBackupAnime) getAnimeFavorites.await() + nonFavoriteAnime else emptyList(),
+                    animes = if (shouldBackupAnime) {
+                        (getAnimeFavorites.await() + nonFavoriteAnime).distinctBy { it.id }
+                    } else {
+                        emptyList()
+                    },
                     options = options,
                 )
             }
-            val nonFavoriteManga = if (options.readEntries && shouldBackupManga) {
-                mangaRepository.getReadMangaNotInLibrary()
+            val nonFavoriteManga = if (shouldBackupManga) {
+                when {
+                    options.readEntries -> mangaRepository.getReadMangaNotInLibrary()
+                    options.history -> mangaRepository.getHistoryMangaNotInLibrary()
+                    else -> emptyList()
+                }
             } else {
                 emptyList()
             }
             val backupManga = BackupDiagnosticLog.measure(context, "collect_manga") {
                 backupMangas(
-                    mangas = if (shouldBackupManga) getMangaFavorites.await() + nonFavoriteManga else emptyList(),
+                    mangas = if (shouldBackupManga) {
+                        (getMangaFavorites.await() + nonFavoriteManga).distinctBy { it.id }
+                    } else {
+                        emptyList()
+                    },
                     options = options,
                 )
             }
-            val nonFavoriteNovel = if (options.readEntries && shouldBackupNovel) {
-                novelRepository.getReadNovelNotInLibrary()
+            val nonFavoriteNovel = if (shouldBackupNovel) {
+                when {
+                    options.readEntries -> novelRepository.getReadNovelNotInLibrary()
+                    options.history -> novelRepository.getHistoryNovelNotInLibrary()
+                    else -> emptyList()
+                }
             } else {
                 emptyList()
             }
             val backupNovel = BackupDiagnosticLog.measure(context, "collect_novel") {
                 backupNovels(
                     novels = if (shouldBackupNovel) {
-                        novelRepository.getNovelFavorites() + nonFavoriteNovel
+                        (novelRepository.getNovelFavorites() + nonFavoriteNovel).distinctBy { it.id }
                     } else {
                         emptyList()
                     },
@@ -223,6 +245,13 @@ class BackupCreator(
             val backupReelsFollows = BackupDiagnosticLog.measure(context, "collect_reels_follows") {
                 if (options.reelsFollows && !options.sisterAppCompatible) {
                     reelsFollowsBackupCreator()
+                } else {
+                    emptyList()
+                }
+            }
+            val backupReelsWatchHistory = BackupDiagnosticLog.measure(context, "collect_reels_watch_history") {
+                if (options.history && !options.sisterAppCompatible) {
+                    (reelsWatchHistoryBackupCreator ?: ReelsWatchHistoryBackupCreator())()
                 } else {
                     emptyList()
                 }
@@ -323,6 +352,7 @@ class BackupCreator(
                 } else {
                     backupDiscovery.tasteResetEpochs
                 },
+                backupReelsWatchHistory = backupReelsWatchHistory,
             )
 
             // The object above already mirrors the wire: sister mode flattens novels into the

@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.browse.InLibraryBadge
+import eu.kanade.presentation.browse.LocalBrowseSelectedUrls
 import eu.kanade.presentation.library.components.CommonEntryItemDefaults
 import eu.kanade.presentation.library.components.EntryComfortableGridItem
 import eu.kanade.presentation.theme.aurora.adaptive.auroraCenteredMaxWidth
@@ -52,6 +53,7 @@ fun GlobalAnimeSearchCardRow(
                 title = title.title,
                 cover = title.asAnimeCover(),
                 isFavorite = title.favorite,
+                isSelected = title.url in LocalBrowseSelectedUrls.current,
                 onClick = { onClick(title) },
                 onLongClick = { onLongClick(title) },
             )
@@ -64,11 +66,13 @@ private fun AnimeItem(
     title: String,
     cover: AnimeCover,
     isFavorite: Boolean,
+    isSelected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     Box(modifier = Modifier.width(96.dp)) {
         EntryComfortableGridItem(
+            isSelected = isSelected,
             title = title,
             titleMaxLines = 3,
             coverData = cover,

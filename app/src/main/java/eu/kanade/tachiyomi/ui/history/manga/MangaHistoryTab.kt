@@ -113,6 +113,7 @@ fun Screen.mangaHistoryTab(
                     )
                 }
                 is MangaHistoryScreenModel.Dialog.ChangeCategory -> {
+                    val createCategory = eu.kanade.presentation.category.components.rememberMangaCategoryCreator()
                     ChangeCategoryDialog(
                         initialSelection = dialog.initialSelection,
                         onDismissRequest = onDismissRequest,
@@ -123,6 +124,7 @@ fun Screen.mangaHistoryTab(
                         onConfirm = { include, _ ->
                             screenModel.moveMangaToCategoriesAndAddToLibrary(dialog.manga, include)
                         },
+                        onCreateCategory = createCategory,
                     )
                 }
                 is MangaHistoryScreenModel.Dialog.Migrate -> {

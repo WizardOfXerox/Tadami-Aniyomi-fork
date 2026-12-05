@@ -4,6 +4,7 @@ internal data class NovelLibraryBadgeState(
     val showDownloaded: Boolean,
     val unreadCount: Long?,
     val language: String?,
+    val trackerScoreText: String? = null,
 )
 
 internal fun resolveNovelLibraryBadgeState(
@@ -19,5 +20,6 @@ internal fun resolveNovelLibraryBadgeState(
         showDownloaded = showDownloadBadge && (item.isDownloaded || item.id in downloadedNovelIds),
         unreadCount = item.unreadCount.takeIf { showUnreadBadge && it > 0L },
         language = resolvedLanguage.takeIf { showLanguageBadge && it.isNotBlank() },
+        trackerScoreText = item.trackerScoreText,
     )
 }

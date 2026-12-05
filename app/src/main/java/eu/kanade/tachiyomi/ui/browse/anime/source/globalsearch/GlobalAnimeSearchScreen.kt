@@ -2,10 +2,13 @@ package eu.kanade.tachiyomi.ui.browse.anime.source.globalsearch
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -13,8 +16,12 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.core.util.ifAnimeSourcesLoaded
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.presentation.browse.BrowseBulkActionBar
+import eu.kanade.presentation.browse.LocalBrowseSelectedUrls
 import eu.kanade.presentation.browse.anime.GlobalAnimeSearchScreen
 import eu.kanade.presentation.browse.isSecretHallQuery
+import kotlinx.coroutines.launch
+import eu.kanade.domain.entries.anime.interactor.UpdateAnime
 import eu.kanade.presentation.browse.openSecretHallIfNeeded
 import eu.kanade.presentation.components.MeltdownInitiationHost
 import eu.kanade.presentation.util.Screen
@@ -95,29 +102,73 @@ class GlobalAnimeSearchScreen(
                     }
                 }
             } else {
+                val bulkScope = rememberCoroutineScope()
+                val selectedAnimes = remember { mutableStateMapOf<String, tachiyomi.domain.entries.anime.model.Anime>() }
+                val selectionActive = selectedAnimes.isNotEmpty()
+                val updateAnime = remember { Injekt.get<UpdateAnime>() }
                 androidx.compose.foundation.layout.Box(modifier = androidx.compose.ui.Modifier.fillMaxSize()) {
-                    GlobalAnimeSearchScreen(
-                        state = state,
-                        navigateUp = navigator::pop,
-                        onChangeSearchQuery = screenModel::updateSearchQuery,
-                        onSearch = { enteredQuery ->
-                            val trimmed = enteredQuery.trim().lowercase()
-                            if (trimmed == "third impact" || trimmed == "третий удар") {
-                                meltdownTriggered = true
-                            }
-                            if (!openSecretHallIfNeeded(navigator, enteredQuery)) {
-                                screenModel.search()
+                    CompositionLocalProvider(LocalBrowseSelectedUrls provides selectedAnimes.keys.toSet()) {
+                        GlobalAnimeSearchScreen(
+                            state = state,
+                            navigateUp = navigator::pop,
+                            onChangeSearchQuery = screenModel::updateSearchQuery,
+                            onSearch = { enteredQuery ->
+                                val trimmed = enteredQuery.trim().lowercase()
+                                if (trimmed == "third impact" || trimmed == "третий удар") {
+                                    meltdownTriggered = true
+                                }
+                                if (!openSecretHallIfNeeded(navigator, enteredQuery)) {
+                                    screenModel.search()
+                                }
+                            },
+                            getAnime = { screenModel.getAnime(it) },
+                            onChangeSearchFilter = screenModel::setSourceFilter,
+                            onChangeLanguageFilter = screenModel::setLanguageFilter,
+                            onToggleResults = screenModel::toggleFilterResults,
+                            onClickSource = {
+                                navigator.push(BrowseAnimeSourceScreen(it.id, state.searchQuery ?: ""))
+                            },
+                            onClickItem = { anime ->
+                                if (selectionActive) {
+                                    if (selectedAnimes.containsKey(anime.url)) {
+                                        selectedAnimes.remove(anime.url)
+                                    } else {
+                                        selectedAnimes[anime.url] = anime
+                                    }
+                                } else {
+                                    navigator.push(AnimeScreen(anime.id, true))
+                                }
+                            },
+                            onLongClickItem = { anime ->
+                                if (selectedAnimes.containsKey(anime.url)) {
+                                    selectedAnimes.remove(anime.url)
+                                } else {
+                                    selectedAnimes[anime.url] = anime
+                                }
+                            },
+                        )
+                    }
+                    BrowseBulkActionBar(
+                        visible = selectionActive,
+                        selectedCount = selectedAnimes.size,
+                        onFavoriteAll = {
+                            val targets = selectedAnimes.values.toList()
+                            selectedAnimes.clear()
+                            bulkScope.launch {
+                                val now = java.time.Instant.now().toEpochMilli()
+                                targets.filterNot { it.favorite }.forEach { anime ->
+                                    updateAnime.await(
+                                        tachiyomi.domain.entries.anime.model.AnimeUpdate(
+                                            id = anime.id,
+                                            favorite = true,
+                                            dateAdded = now,
+                                        ),
+                                    )
+                                }
                             }
                         },
-                        getAnime = { screenModel.getAnime(it) },
-                        onChangeSearchFilter = screenModel::setSourceFilter,
-                        onChangeLanguageFilter = screenModel::setLanguageFilter,
-                        onToggleResults = screenModel::toggleFilterResults,
-                        onClickSource = {
-                            navigator.push(BrowseAnimeSourceScreen(it.id, state.searchQuery ?: ""))
-                        },
-                        onClickItem = { navigator.push(AnimeScreen(it.id, true)) },
-                        onLongClickItem = { navigator.push(AnimeScreen(it.id, true)) },
+                        onClear = { selectedAnimes.clear() },
+                        modifier = androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
                     )
                 }
             }

@@ -112,6 +112,7 @@ enum class Sheets {
     Chapters,
     More,
     Screenshot,
+    Cast,
 }
 
 enum class Panels {

@@ -58,6 +58,7 @@ class AuroraComponentsTest {
             "deep_space_archive",
             "shadow_realm",
             "neon_orbit",
+            "aurora_veil",
         )
         supported.forEach { key ->
             resolveAuroraSpecialBackgroundDispatchKey(styleKey = key, isEInk = false) shouldBe key
@@ -105,5 +106,20 @@ class AuroraComponentsTest {
         val transformedY = (targetCenterY - radius * aspectY) + circleCenter.y * aspectY
         transformedX shouldBe (targetCenterX plusOrMinus 1e-4f)
         transformedY shouldBe (targetCenterY plusOrMinus 1e-4f)
+    }
+
+    @Test
+    fun `special background renders statically or animated except for none and e-ink`() {
+        shouldRenderAuroraSpecialBackground("shadow_realm", isEInk = false) shouldBe true
+        shouldRenderAuroraSpecialBackground("aurora_veil", isEInk = false) shouldBe true
+        shouldRenderAuroraSpecialBackground("none", isEInk = false) shouldBe false
+        shouldRenderAuroraSpecialBackground("shadow_realm", isEInk = true) shouldBe false
+    }
+
+    @Test
+    fun `treasury aura palettes resolve both classic and new unlockable auras`() {
+        resolveActiveAuraPalette(setOf("aura_aurora_prism"))?.id shouldBe "aura_aurora_prism"
+        resolveActiveAuraPalette(setOf("aura_emerald_abyss"))?.id shouldBe "aura_emerald_abyss"
+        resolveActiveAuraPalette(setOf("aura_void_broadcast_red"))?.id shouldBe "aura_void_broadcast_red"
     }
 }

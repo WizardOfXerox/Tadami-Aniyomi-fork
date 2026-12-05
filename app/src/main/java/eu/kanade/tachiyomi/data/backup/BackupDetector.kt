@@ -122,7 +122,7 @@ object BackupDetector {
     private val MIHON_DERIVED_ORIGINS =
         setOf(BackupOrigin.MIHON, BackupOrigin.TACHIYOMI_SY, BackupOrigin.KOMIKKU)
     private val NATIVE_MARKER_FIELDS =
-        setOf(LEGACY_ANIME_FIELD, 4, LEGACY_NOVEL_FIELD, 6) +
+        setOf(LEGACY_ANIME_FIELD, 4, LEGACY_NOVEL_FIELD, 6, 632) +
             (500..510) +
             // 622 feeds, 623 reels favorites, 624/625 discovery, 626 reels follows.
             (620..626) +

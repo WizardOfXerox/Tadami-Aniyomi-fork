@@ -220,6 +220,7 @@ data object MoreTab : Tab {
                 showReelsEntry = showReelsEntry,
                 onReelsClick = { targetReelsSourceId?.let { navigator.push(ReelsFeedScreen(it)) } },
                 visibleEntryIds = moreMenuVisibleIds,
+                onProfileClick = { navigator.push(ProfileScreen) },
                 onCustomizeMenuClick = {
                     navigator.push(
                         MoreMenuCustomizeScreen(
@@ -289,6 +290,7 @@ data object MoreTab : Tab {
                 },
                 showReelsEntry = showReelsEntry,
                 onClickReels = { targetReelsSourceId?.let { navigator.push(ReelsFeedScreen(it)) } },
+                onClickProfile = { navigator.push(ProfileScreen) },
             )
         }
     }

@@ -1,15 +1,20 @@
 package eu.kanade.presentation.category.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -20,21 +25,34 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.unit.dp
 import eu.kanade.core.preference.asToggleableState
 import eu.kanade.presentation.category.visualName
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import tachiyomi.core.common.preference.CheckboxState
+import tachiyomi.domain.category.anime.interactor.CreateAnimeCategoryWithName
+import tachiyomi.domain.category.anime.interactor.GetAnimeCategories
+import tachiyomi.domain.category.manga.interactor.CreateMangaCategoryWithName
+import tachiyomi.domain.category.manga.interactor.GetMangaCategories
 import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.category.novel.interactor.CreateNovelCategoryWithName
+import tachiyomi.domain.category.novel.interactor.GetNovelCategories
+import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import kotlin.time.Duration.Companion.seconds
 
 @Composable
@@ -194,13 +212,81 @@ fun CategoryDeleteDialog(
 }
 
 @Composable
+fun rememberMangaCategoryCreator(): suspend (String) -> Category? {
+    val createWithName = remember { Injekt.get<CreateMangaCategoryWithName>() }
+    val getCategories = remember { Injekt.get<GetMangaCategories>() }
+    return remember {
+        { name ->
+            val trimmed = name.trim()
+            if (trimmed.isEmpty()) {
+                null
+            } else {
+                createWithName.await(trimmed)
+                getCategories.await().lastOrNull { it.name.equals(trimmed, ignoreCase = true) }
+            }
+        }
+    }
+}
+
+@Composable
+fun rememberAnimeCategoryCreator(): suspend (String) -> Category? {
+    val createWithName = remember { Injekt.get<CreateAnimeCategoryWithName>() }
+    val getCategories = remember { Injekt.get<GetAnimeCategories>() }
+    return remember {
+        { name ->
+            val trimmed = name.trim()
+            if (trimmed.isEmpty()) {
+                null
+            } else {
+                createWithName.await(trimmed)
+                getCategories.await().lastOrNull { it.name.equals(trimmed, ignoreCase = true) }
+            }
+        }
+    }
+}
+
+@Composable
+fun rememberNovelCategoryCreator(): suspend (String) -> Category? {
+    val createWithName = remember { Injekt.get<CreateNovelCategoryWithName>() }
+    val getCategories = remember { Injekt.get<GetNovelCategories>() }
+    val libraryPreferences = remember { Injekt.get<LibraryPreferences>() }
+    return remember {
+        { name ->
+            val trimmed = name.trim()
+            if (trimmed.isEmpty()) {
+                null
+            } else {
+                val existing = getCategories.await()
+                val nextOrder = (existing.maxOfOrNull { it.order } ?: -1L) + 1L
+                val sort = libraryPreferences.novelSortingMode().get()
+                val flags = sort.type.flag or sort.direction.flag
+                createWithName.await(trimmed, nextOrder, flags)
+                getCategories.await()
+                    .lastOrNull { it.name.equals(trimmed, ignoreCase = true) }
+                    ?.let { nc ->
+                        Category(
+                            id = nc.id,
+                            name = nc.name,
+                            order = nc.order,
+                            flags = nc.flags,
+                            hidden = nc.hidden,
+                            hiddenFromHomeHub = nc.hiddenFromHomeHub,
+                        )
+                    }
+            }
+        }
+    }
+}
+
+@Composable
 fun ChangeCategoryDialog(
     initialSelection: ImmutableList<CheckboxState<Category>>,
     onDismissRequest: () -> Unit,
     onEditCategories: () -> Unit,
     onConfirm: (List<Long>, List<Long>) -> Unit,
+    onCreateCategory: (suspend (String) -> Category?)? = null,
 ) {
-    if (initialSelection.isEmpty()) {
+    if (initialSelection.isEmpty() && onCreateCategory == null) {
         AlertDialog(
             onDismissRequest = onDismissRequest,
             confirmButton = {
@@ -222,7 +308,11 @@ fun ChangeCategoryDialog(
         )
         return
     }
+    val scope = rememberCoroutineScope()
     var selection by remember { mutableStateOf(initialSelection) }
+    var showInlineCreate by remember { mutableStateOf(initialSelection.isEmpty()) }
+    var newCategoryName by remember { mutableStateOf("") }
+    var isCreating by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
@@ -260,6 +350,7 @@ fun ChangeCategoryDialog(
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 selection.forEach { checkbox ->
                     val onChange: (CheckboxState<Category>) -> Unit = {
@@ -295,6 +386,61 @@ fun ChangeCategoryDialog(
                             text = checkbox.value.visualName,
                             modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
                         )
+                    }
+                }
+
+                if (onCreateCategory != null) {
+                    if (showInlineCreate) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = newCategoryName,
+                                onValueChange = { newCategoryName = it },
+                                label = { Text(stringResource(AYMR.strings.new_category_inline_hint)) },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                enabled = !isCreating && newCategoryName.isNotBlank(),
+                                onClick = {
+                                    scope.launch {
+                                        isCreating = true
+                                        try {
+                                            val created = onCreateCategory(newCategoryName.trim())
+                                            if (created != null && selection.none { it.value.id == created.id }) {
+                                                selection = (selection + CheckboxState.State.Checked(created)).toImmutableList()
+                                            }
+                                            newCategoryName = ""
+                                            showInlineCreate = false
+                                        } finally {
+                                            isCreating = false
+                                        }
+                                    }
+                                },
+                            ) {
+                                Text(stringResource(MR.strings.action_add))
+                            }
+                        }
+                    } else {
+                        TextButton(
+                            onClick = { showInlineCreate = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(AYMR.strings.action_new_category_inline),
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
                     }
                 }
             }

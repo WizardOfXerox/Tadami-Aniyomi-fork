@@ -10,7 +10,7 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 // BRM-9: see the manga model - bounded LRU instead of a fresh toBitmap() per composition read.
-private val animeIconCache = object : LruCache<Long, ImageBitmap>(64) {}
+private val animeIconCache = object : LruCache<Long, ImageBitmap>(256) {}
 
 val AnimeSource.icon: ImageBitmap?
     get() {

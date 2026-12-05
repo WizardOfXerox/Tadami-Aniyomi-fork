@@ -25,6 +25,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupNovelSeries
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupReelsFavorite
 import eu.kanade.tachiyomi.data.backup.models.BackupReelsFollow
+import eu.kanade.tachiyomi.data.backup.models.BackupReelsWatchHistory
 import eu.kanade.tachiyomi.data.backup.models.BackupSource
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
 import eu.kanade.tachiyomi.data.backup.models.BackupStats
@@ -107,6 +108,7 @@ internal object BackupPayloadEmitter {
                 BackupDiscoveryTasteResetEpoch.serializer(),
                 proto,
             )
+            messageList(632, backup.backupReelsWatchHistory, BackupReelsWatchHistory.serializer(), proto)
         }
     }
 

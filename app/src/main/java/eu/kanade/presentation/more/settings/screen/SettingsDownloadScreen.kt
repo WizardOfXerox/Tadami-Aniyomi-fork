@@ -1,10 +1,16 @@
 package eu.kanade.presentation.more.settings.screen
 
+import android.os.Build
 import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import eu.kanade.tachiyomi.data.cache.PersistentEpisodeCacheRuntime
+import eu.kanade.tachiyomi.data.download.anime.ExternalDownloadVideoLocator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Column
@@ -87,6 +93,10 @@ object SettingsDownloadScreen : SearchableSettings {
         val pageConcurrency by pageConcurrencyPref.collectAsStateWithLifecycle()
         val novelConcurrencyPref = downloadPreferences.novelDownloadConcurrency()
         val novelConcurrency by novelConcurrencyPref.collectAsStateWithLifecycle()
+        val videoConnectionsPref = downloadPreferences.videoDownloadConnections()
+        val videoConnections by videoConnectionsPref.collectAsStateWithLifecycle()
+        val hlsConcurrencyPref = downloadPreferences.hlsSegmentConcurrency()
+        val hlsConcurrency by hlsConcurrencyPref.collectAsStateWithLifecycle()
         var currentSpeedLimit by remember { mutableIntStateOf(speedLimit) }
         var showDownloadLimitDialog by rememberSaveable { mutableStateOf(false) }
         var showNovelThrottleDialog by rememberSaveable { mutableStateOf(false) }
@@ -150,6 +160,25 @@ object SettingsDownloadScreen : SearchableSettings {
                 title = stringResource(AYMR.strings.pref_novel_parallel_chapter_downloads),
                 helperText = stringResource(AYMR.strings.novel_parallel_chapter_downloads_info),
                 max = 5,
+            ),
+            getDiscreteDownloadSliderPreference(
+                preference = videoConnectionsPref,
+                value = videoConnections,
+                title = stringResource(AYMR.strings.pref_video_download_connections),
+                helperText = stringResource(AYMR.strings.video_download_connections_info),
+                max = 8,
+            ),
+            getDiscreteDownloadSliderPreference(
+                preference = hlsConcurrencyPref,
+                value = hlsConcurrency,
+                title = stringResource(AYMR.strings.pref_hls_segment_concurrency),
+                helperText = stringResource(AYMR.strings.hls_segment_concurrency_info),
+                max = 8,
+            ),
+            Preference.PreferenceItem.SwitchPreference(
+                preference = downloadPreferences.resumableVideoDownloads(),
+                title = stringResource(AYMR.strings.pref_resumable_video_downloads),
+                subtitle = stringResource(AYMR.strings.pref_resumable_video_downloads_summary),
             ),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(AYMR.strings.novel_download_throttle_title),
@@ -495,13 +524,102 @@ object SettingsDownloadScreen : SearchableSettings {
         )
     }
 
+    private fun launchAllFilesAccessSettings(context: android.content.Context) {
+        runCatching {
+            context.startActivity(ExternalDownloadVideoLocator.createAllFilesAccessIntent(context))
+        }.onFailure {
+            runCatching {
+                context.startActivity(
+                    android.content.Intent(
+                        android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION,
+                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun ExternalDownloadAccessDialog(
+        onDismissRequest: () -> Unit,
+        onConfirm: () -> Unit,
+    ) {
+        val title = "Allow access to external download folders"
+        val message = "External downloaders like 1DM hide their download folders with a .nomedia " +
+            "file. Grant All Files Access so Tadami can detect completed episodes and open them " +
+            "directly in the player."
+
+        if (LocalSettingsUiStyle.current == SettingsUiStyle.Aurora) {
+            AuroraFrostDialog(
+                onDismiss = onDismissRequest,
+                title = title,
+                footer = {
+                    AuroraFrostCancel(
+                        label = stringResource(MR.strings.action_cancel),
+                        onClick = onDismissRequest,
+                    )
+                    AuroraFrostConfirm(
+                        label = stringResource(MR.strings.action_ok),
+                        onClick = onConfirm,
+                    )
+                },
+            ) {
+                Text(text = message)
+            }
+        } else {
+            AlertDialog(
+                onDismissRequest = onDismissRequest,
+                title = { Text(title) },
+                text = { Text(message) },
+                dismissButton = {
+                    TextButton(onClick = onDismissRequest) {
+                        Text(text = stringResource(MR.strings.action_cancel))
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = onConfirm) {
+                        Text(text = stringResource(MR.strings.action_ok))
+                    }
+                },
+            )
+        }
+    }
+
     @Composable
     private fun getExternalDownloaderGroup(
         downloadPreferences: DownloadPreferences,
         basePreferences: BasePreferences,
     ): Preference.PreferenceGroup {
+        val context = LocalContext.current
+        val lifecycleOwner = LocalLifecycleOwner.current
         val useExternalDownloader = downloadPreferences.useExternalDownloader()
+        val useExternalEnabled by useExternalDownloader.collectAsStateWithLifecycle()
         val externalDownloaderPreference = downloadPreferences.externalDownloaderSelection()
+        var showAllFilesAccessDialog by rememberSaveable { mutableStateOf(false) }
+        var hasAllFilesAccess by remember {
+            mutableStateOf(ExternalDownloadVideoLocator.hasExternalStorageDirectoryAccess())
+        }
+
+        DisposableEffect(lifecycleOwner) {
+            val observer = object : DefaultLifecycleObserver {
+                override fun onResume(owner: LifecycleOwner) {
+                    hasAllFilesAccess = ExternalDownloadVideoLocator.hasExternalStorageDirectoryAccess()
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            }
+        }
+
+        if (showAllFilesAccessDialog) {
+            ExternalDownloadAccessDialog(
+                onDismissRequest = { showAllFilesAccessDialog = false },
+                onConfirm = {
+                    showAllFilesAccessDialog = false
+                    launchAllFilesAccessSettings(context)
+                },
+            )
+        }
 
         val pm = basePreferences.context.packageManager
         val installedPackages = pm.getInstalledPackages(0)
@@ -521,19 +639,51 @@ object SettingsDownloadScreen : SearchableSettings {
         val packageNamesMap: Map<String, String> =
             mapOf("" to "None") + packageNames.zip(packageNamesReadable).toMap()
 
-        return Preference.PreferenceGroup(
-            title = stringResource(AYMR.strings.pref_category_external_downloader),
-            preferenceItems = persistentListOf(
+        val items = buildList<Preference.PreferenceItem<out Any>> {
+            add(
                 Preference.PreferenceItem.SwitchPreference(
                     preference = useExternalDownloader,
                     title = stringResource(AYMR.strings.pref_use_external_downloader),
+                    onValueChanged = { enabled ->
+                        if (enabled &&
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                            !ExternalDownloadVideoLocator.hasExternalStorageDirectoryAccess()
+                        ) {
+                            showAllFilesAccessDialog = true
+                        }
+                        true
+                    },
                 ),
+            )
+            add(
                 Preference.PreferenceItem.ListPreference(
                     preference = externalDownloaderPreference,
                     entries = packageNamesMap.toPersistentMap(),
                     title = stringResource(AYMR.strings.pref_external_downloader_selection),
                 ),
-            ),
+            )
+            if (useExternalEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                add(
+                    Preference.PreferenceItem.TextPreference(
+                        title = if (hasAllFilesAccess) {
+                            "External download folders accessible"
+                        } else {
+                            "Allow access to external download folders"
+                        },
+                        subtitle = if (hasAllFilesAccess) {
+                            "All Files Access is enabled for 1DM/ADM folders."
+                        } else {
+                            "Required for 1DM/ADM folders (which contain .nomedia) so Tadami can detect and play completed episodes."
+                        },
+                        onClick = { launchAllFilesAccessSettings(context) },
+                    ),
+                )
+            }
+        }
+
+        return Preference.PreferenceGroup(
+            title = stringResource(AYMR.strings.pref_category_external_downloader),
+            preferenceItems = items.toImmutableList(),
         )
     }
 

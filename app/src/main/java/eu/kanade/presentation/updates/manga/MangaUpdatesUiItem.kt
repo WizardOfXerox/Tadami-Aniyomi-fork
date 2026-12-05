@@ -37,6 +37,9 @@ import eu.kanade.presentation.entries.components.DotSeparatorText
 import eu.kanade.presentation.entries.components.ItemCover
 import eu.kanade.presentation.entries.manga.components.ChapterDownloadAction
 import eu.kanade.presentation.entries.manga.components.ChapterDownloadIndicator
+import eu.kanade.presentation.updates.ClassicGroupedEntry
+import eu.kanade.presentation.updates.ClassicUpdatesGroupRow
+import eu.kanade.presentation.updates.buildClassicGroupedFromUiModels
 import eu.kanade.presentation.util.animateItemFastScroll
 import eu.kanade.presentation.util.relativeTimeSpanString
 import eu.kanade.tachiyomi.data.download.manga.model.MangaDownload
@@ -73,31 +76,55 @@ internal fun LazyListScope.mangaUpdatesUiItems(
     onClickCover: (MangaUpdatesItem) -> Unit,
     onClickUpdate: (MangaUpdatesItem) -> Unit,
     onDownloadChapter: (List<MangaUpdatesItem>, ChapterDownloadAction) -> Unit,
+    groupBySeries: Boolean = false,
+    expandedKeys: MutableMap<String, Boolean> = mutableMapOf(),
 ) {
+    val entries = buildClassicGroupedFromUiModels(
+        uiModels = uiModels,
+        dateOfHeader = { (it as? MangaUpdatesUiModel.Header)?.date },
+        itemOf = { (it as? MangaUpdatesUiModel.Item)?.item },
+        groupBySeries = groupBySeries && !selectionMode,
+        expandedKeys = expandedKeys,
+        entryIdOf = { it.update.mangaId },
+        titleOf = { it.update.mangaTitle },
+        coverOf = { it.update.coverData },
+    )
     items(
-        items = uiModels,
+        items = entries,
         contentType = {
             when (it) {
-                is MangaUpdatesUiModel.Header -> "header"
-                is MangaUpdatesUiModel.Item -> "item"
+                is ClassicGroupedEntry.DateHeader -> "header"
+                is ClassicGroupedEntry.SeriesGroup -> "group"
+                is ClassicGroupedEntry.SingleItem -> "item"
             }
         },
         key = {
             when (it) {
-                is MangaUpdatesUiModel.Header -> "mangaUpdatesHeader-${it.hashCode()}"
-                is MangaUpdatesUiModel.Item -> "mangaUpdates-${it.item.update.mangaId}-${it.item.update.chapterId}"
+                is ClassicGroupedEntry.DateHeader -> "mangaUpdatesHeader-${it.date}"
+                is ClassicGroupedEntry.SeriesGroup -> "mangaUpdatesGroup-${it.key}"
+                is ClassicGroupedEntry.SingleItem -> "mangaUpdates-${it.item.update.mangaId}-${it.item.update.chapterId}"
             }
         },
-    ) { item ->
-        when (item) {
-            is MangaUpdatesUiModel.Header -> {
+    ) { entry ->
+        when (entry) {
+            is ClassicGroupedEntry.DateHeader -> {
                 ListGroupHeader(
                     modifier = Modifier.animateItemFastScroll(this),
-                    text = relativeDateText(item.date),
+                    text = relativeDateText(entry.date),
                 )
             }
-            is MangaUpdatesUiModel.Item -> {
-                val updatesItem = item.item
+            is ClassicGroupedEntry.SeriesGroup -> {
+                ClassicUpdatesGroupRow(
+                    modifier = Modifier.animateItemFastScroll(this),
+                    title = entry.title,
+                    count = entry.count,
+                    coverData = entry.coverData,
+                    expanded = expandedKeys[entry.key] == true,
+                    onToggle = { expandedKeys[entry.key] = !(expandedKeys[entry.key] ?: false) },
+                )
+            }
+            is ClassicGroupedEntry.SingleItem -> {
+                val updatesItem = entry.item
                 MangaUpdatesUiItem(
                     modifier = Modifier.animateItemFastScroll(this),
                     update = updatesItem.update,

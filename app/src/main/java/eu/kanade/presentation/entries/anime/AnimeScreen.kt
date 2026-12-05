@@ -225,6 +225,9 @@ fun AnimeScreen(
     onClickEditInfo: (() -> Unit)? = null,
     onRetrySuggestions: () -> Unit = {},
     onOpenSuggestions: () -> Unit = {},
+    onOpenComments: () -> Unit = {},
+    onManageMerged: (() -> Unit)? = null,
+    mergedCount: Int = 0,
     onDeleteDownloadsClicked: () -> Unit = {},
     onDeleteReadEpisodesClicked: () -> Unit = {},
 ) {
@@ -308,6 +311,9 @@ fun AnimeScreen(
             onClickEditInfo = onClickEditInfo,
             onRetrySuggestions = onRetrySuggestions,
             onOpenSuggestions = onOpenSuggestions,
+            onOpenComments = onOpenComments,
+            onManageMerged = onManageMerged,
+            mergedCount = mergedCount,
             onDeleteDownloadsClicked = onDeleteDownloadsClicked,
             onDeleteReadEpisodesClicked = onDeleteReadEpisodesClicked,
         )
@@ -367,6 +373,9 @@ fun AnimeScreen(
             autoJumpToNextLabel = autoJumpToNextLabel,
             onToggleAutoJumpToNext = onToggleAutoJumpToNext,
             onClickEditInfo = onClickEditInfo,
+            onOpenComments = onOpenComments,
+            onManageMerged = onManageMerged,
+            mergedCount = mergedCount,
         )
     } else {
         AnimeScreenLargeImpl(
@@ -418,6 +427,9 @@ fun AnimeScreen(
             onSuggestionClick = onSuggestionClick,
             onRetrySuggestions = onRetrySuggestions,
             onOpenSuggestions = onOpenSuggestions,
+            onOpenComments = onOpenComments,
+            onManageMerged = onManageMerged,
+            mergedCount = mergedCount,
         )
     }
 }
@@ -487,6 +499,9 @@ private fun AnimeScreenSmallImpl(
     // Dubbing selection
     onDubbingClicked: (() -> Unit)?,
     selectedDubbing: String?,
+    onOpenComments: () -> Unit = {},
+    onManageMerged: (() -> Unit)? = null,
+    mergedCount: Int = 0,
     onSaveScrollPosition: (Int, Int) -> Unit = { _, _ -> },
 ) {
     val uiPreferences = remember { Injekt.get<eu.kanade.domain.ui.UiPreferences>() }
@@ -768,6 +783,14 @@ private fun AnimeScreenSmallImpl(
                             onCopyTagToClipboard = onCopyTagToClipboard,
                             modifier = Modifier.ignorePadding(offsetGridPaddingPx),
                         )
+                        eu.kanade.presentation.entries.components.EntrySecondaryPillsRow(
+                            onOpenComments = onOpenComments,
+                            onManageMerged = onManageMerged,
+                            mergedCount = mergedCount,
+                            modifier = Modifier
+                                .ignorePadding(offsetGridPaddingPx)
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                        )
                     }
 
                     item(
@@ -954,6 +977,9 @@ fun AnimeScreenLargeImpl(
     onSuggestionClick: (eu.kanade.tachiyomi.data.suggestions.SuggestionItem) -> Unit,
     onRetrySuggestions: () -> Unit,
     onOpenSuggestions: () -> Unit,
+    onOpenComments: () -> Unit = {},
+    onManageMerged: (() -> Unit)? = null,
+    mergedCount: Int = 0,
 ) {
     val uiPreferences = remember { Injekt.get<eu.kanade.domain.ui.UiPreferences>() }
     val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
@@ -1216,6 +1242,13 @@ fun AnimeScreenLargeImpl(
                                     }
                                 }
                             }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            eu.kanade.presentation.entries.components.EntrySecondaryPillsRow(
+                                onOpenComments = onOpenComments,
+                                onManageMerged = onManageMerged,
+                                mergedCount = mergedCount,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            )
                         }
                     },
                     endContent = {

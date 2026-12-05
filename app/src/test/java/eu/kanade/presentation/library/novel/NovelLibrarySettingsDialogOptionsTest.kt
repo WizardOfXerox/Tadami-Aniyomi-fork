@@ -29,6 +29,7 @@ class NovelLibrarySettingsDialogOptionsTest {
             LibraryDisplayMode.ComfortableGrid,
             LibraryDisplayMode.CoverOnlyGrid,
             LibraryDisplayMode.List,
+            LibraryDisplayMode.StaggeredGrid,
         )
     }
 }

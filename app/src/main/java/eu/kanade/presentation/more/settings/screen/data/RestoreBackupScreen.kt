@@ -117,6 +117,12 @@ class RestoreBackupScreen(
                                         inspection.novelCount.toString(),
                                     )
                                 }
+                                if (inspection.historyCount > 0) {
+                                    BackupStatRow(
+                                        stringResource(MR.strings.history),
+                                        inspection.historyCount.toString(),
+                                    )
+                                }
                                 if (inspection.categoriesCount > 0) {
                                     BackupStatRow(
                                         stringResource(MR.strings.categories),

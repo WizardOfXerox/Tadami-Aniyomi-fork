@@ -21,7 +21,9 @@ fun resolveGlowContourLibraryTextSpec(
             subtitleMaxLines = 1,
             useUnifiedContainer = false,
         )
-        LibraryDisplayMode.CompactGrid -> GlowContourLibraryTextSpec(
+        LibraryDisplayMode.CompactGrid,
+        LibraryDisplayMode.StaggeredGrid,
+        -> GlowContourLibraryTextSpec(
             showTextBlock = false,
             showTextOverlay = true,
             titleMaxLines = 2,

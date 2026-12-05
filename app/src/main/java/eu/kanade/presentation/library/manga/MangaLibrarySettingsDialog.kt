@@ -296,6 +296,7 @@ private val displayModes = listOf(
     MR.strings.action_display_comfortable_grid to LibraryDisplayMode.ComfortableGrid,
     MR.strings.action_display_cover_only_grid to LibraryDisplayMode.CoverOnlyGrid,
     MR.strings.action_display_list to LibraryDisplayMode.List,
+    AYMR.strings.action_display_staggered_grid to LibraryDisplayMode.StaggeredGrid,
 )
 
 @Composable
@@ -414,6 +415,14 @@ private fun ColumnScope.DisplayPage(
     AuroraCheckboxItem(
         label = stringResource(MR.strings.action_display_language_badge),
         pref = screenModel.libraryPreferences.languageBadge(),
+    )
+    AuroraCheckboxItem(
+        label = stringResource(AYMR.strings.pref_tracker_score_badges),
+        pref = screenModel.libraryPreferences.trackerScoreBadge(),
+    )
+    AuroraCheckboxItem(
+        label = stringResource(AYMR.strings.pref_panorama_cover_mode),
+        pref = screenModel.libraryPreferences.panoramaCoverMode(),
     )
     AuroraCheckboxItem(
         label = stringResource(AYMR.strings.action_display_show_continue_reading_button),

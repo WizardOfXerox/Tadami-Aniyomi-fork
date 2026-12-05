@@ -26,6 +26,8 @@ interface NovelRepository {
 
     suspend fun getReadNovelNotInLibrary(): List<Novel>
 
+    suspend fun getHistoryNovelNotInLibrary(): List<Novel> = emptyList()
+
     suspend fun getLibraryNovel(): List<LibraryNovel>
 
     fun getLibraryNovelAsFlow(): Flow<List<LibraryNovel>>

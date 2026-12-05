@@ -1,6 +1,7 @@
 package eu.kanade.presentation.browse.anime.components
 
 import android.util.DisplayMetrics
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
@@ -31,9 +32,13 @@ import eu.kanade.domain.source.anime.model.icon
 import eu.kanade.presentation.components.rememberThemeAwareCoverErrorPainter
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import eu.kanade.tachiyomi.extension.anime.util.AnimeExtensionLoader
-import tachiyomi.core.common.util.lang.withIOContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import tachiyomi.domain.source.anime.model.AnimeSource
 import tachiyomi.source.local.entries.anime.LocalAnimeSource
+
+private val animeExtensionIconDispatcher = Dispatchers.IO.limitedParallelism(4)
+private val animeExtensionIconCache = LruCache<String, ImageBitmap>(256)
 
 private val defaultModifier = Modifier
     .height(40.dp)
@@ -45,6 +50,20 @@ fun AnimeSourceIcon(
     modifier: Modifier = Modifier,
 ) {
     val icon = source.icon
+    val siteIcon = androidx.compose.runtime.remember(source.id) {
+        eu.kanade.tachiyomi.takami.TakamiForge.iconModelOf(source.id)
+    }
+
+    if (siteIcon != null) {
+        AsyncImage(
+            model = siteIcon,
+            contentDescription = null,
+            placeholder = ColorPainter(Color(0x1F888888)),
+            error = painterResource(R.mipmap.ic_default_source),
+            modifier = modifier.then(defaultModifier),
+        )
+        return
+    }
 
     when {
         source.isStub && icon == null -> {
@@ -124,22 +143,29 @@ fun AnimeExtensionIcon(
 @Composable
 private fun AnimeExtension.getIcon(density: Int = DisplayMetrics.DENSITY_DEFAULT): State<Result<ImageBitmap>> {
     val context = LocalContext.current
-    return produceState<Result<ImageBitmap>>(initialValue = Result.Loading, this) {
-        withIOContext {
-            value = try {
+    val cacheKey = "$pkgName@$density"
+    val cached = animeExtensionIconCache.get(cacheKey)
+    return produceState<Result<ImageBitmap>>(
+        initialValue = cached?.let { Result.Success(it) } ?: Result.Loading,
+        key1 = cacheKey,
+    ) {
+        if (cached != null) return@produceState
+        value = try {
+            val bitmap = withContext(animeExtensionIconDispatcher) {
                 val appInfo = AnimeExtensionLoader.getAnimeExtensionPackageInfoFromPkgName(
                     context,
                     pkgName,
                 )!!.applicationInfo!!
                 val appResources = context.packageManager.getResourcesForApplication(appInfo)
-                Result.Success(
-                    appResources.getDrawableForDensity(appInfo.icon, density, null)!!
-                        .toBitmap()
-                        .asImageBitmap(),
-                )
-            } catch (e: Exception) {
-                Result.Error
+                val drawable = appResources.getDrawableForDensity(appInfo.icon, density, null)!!
+                val width = drawable.intrinsicWidth.takeIf { it > 0 }?.coerceAtMost(128) ?: 128
+                val height = drawable.intrinsicHeight.takeIf { it > 0 }?.coerceAtMost(128) ?: 128
+                drawable.toBitmap(width = width, height = height).asImageBitmap()
             }
+            animeExtensionIconCache.put(cacheKey, bitmap)
+            Result.Success(bitmap)
+        } catch (e: Exception) {
+            Result.Error
         }
     }
 }

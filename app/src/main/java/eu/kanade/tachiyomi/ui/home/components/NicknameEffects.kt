@@ -1284,6 +1284,7 @@ internal fun NicknameBadgeDecorator(
 
     val imageResId = when (badgeStyleKey) {
         "trinity" -> R.drawable.ic_reward_badge_trinity
+        "prism" -> R.drawable.ic_reward_badge_trinity
         "finisher" -> R.drawable.ic_reward_badge_finisher
         "immersion" -> R.drawable.ic_reward_badge_immersion
         "ascendant" -> R.drawable.ic_reward_nickname_rank_sigils
@@ -1322,7 +1323,7 @@ internal fun NicknameBadgeDecorator(
     )
 
     val effectiveBadgeStyleKey = when (badgeStyleKey) {
-        "trinity" -> "orbit"
+        "trinity", "prism" -> "orbit"
         "finisher" -> "crown"
         "immersion" -> "orbit"
         "ascendant" -> "crown"
@@ -2044,6 +2045,74 @@ internal fun AvatarFrameDecorations(
                                     ),
                                     strokeWidth = if (longTick) 1.5.dp.toPx() else 1.dp.toPx(),
                                     cap = StrokeCap.Round,
+                                )
+                            }
+                        },
+                )
+            }
+            "aurora_prism" -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithContent {
+                            drawContent()
+                            val radius = size.minDimension / 2f - 2.dp.toPx()
+                            val prismColors = listOf(
+                                Color(0xFF38BDF8),
+                                Color(0xFFA855F7),
+                                Color(0xFFEC4899),
+                                Color(0xFF38BDF8),
+                            )
+                            drawCircle(
+                                brush = Brush.sweepGradient(prismColors, center),
+                                radius = radius,
+                                center = center,
+                                style = Stroke(width = 2.6.dp.toPx()),
+                            )
+                            val spinRad = Math.toRadians(spinState.value.toDouble())
+                            repeat(3) { idx ->
+                                val ang = spinRad + idx * (2.0 * Math.PI / 3.0)
+                                val px = center.x + kotlin.math.cos(ang).toFloat() * (radius + 1.5.dp.toPx())
+                                val py = center.y + kotlin.math.sin(ang).toFloat() * (radius + 1.5.dp.toPx())
+                                drawCircle(
+                                    color = prismColors[idx],
+                                    radius = 3.dp.toPx(),
+                                    center = Offset(px, py),
+                                )
+                            }
+                        },
+                )
+            }
+            "celestial_gold" -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithContent {
+                            drawContent()
+                            val radius = size.minDimension / 2f - 2.dp.toPx()
+                            val gold = Color(0xFFFFD36E)
+                            val rose = Color(0xFFFF8FAB)
+                            val pulse = pulseState.value
+                            drawCircle(
+                                color = gold.copy(alpha = 0.85f),
+                                radius = radius,
+                                center = center,
+                                style = Stroke(width = 2.4.dp.toPx()),
+                            )
+                            drawCircle(
+                                color = rose.copy(alpha = 0.55f * pulse),
+                                radius = radius - 4.dp.toPx(),
+                                center = center,
+                                style = Stroke(width = 1.dp.toPx()),
+                            )
+                            repeat(4) { idx ->
+                                val angle = Math.toRadians((idx * 90f + spinState.value * 0.5f).toDouble())
+                                val gx = center.x + kotlin.math.cos(angle).toFloat() * (radius + 2.dp.toPx())
+                                val gy = center.y + kotlin.math.sin(angle).toFloat() * (radius + 2.dp.toPx())
+                                drawCircle(
+                                    color = Color(0xFFFFF8D6),
+                                    radius = 2.8.dp.toPx(),
+                                    center = Offset(gx, gy),
                                 )
                             }
                         },

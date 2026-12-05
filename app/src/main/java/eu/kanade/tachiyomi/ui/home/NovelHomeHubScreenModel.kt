@@ -171,7 +171,7 @@ internal class NovelHomeHubScreenModel private constructor(
         // past the first frame so cold start does not load novel plugins during composeInitial.
         screenModelScope.launchIO {
             yield()
-            getEnabledNovelSources.subscribe().conflate().collectLatest { sources ->
+            getEnabledNovelSources.subscribe().coalesceAfterFirst(200L).collectLatest { sources ->
                 val mappedSources = sources.distinctBy { it.id }.map { s ->
                     HomeSourceItem(
                         id = s.id,
@@ -194,7 +194,7 @@ internal class NovelHomeHubScreenModel private constructor(
                 getLibraryNovel.subscribe(),
             ) { name, avatar, categories, historyList, novelList ->
                 LiveData(name, avatar, categories, historyList, novelList)
-            }.conflate().collectLatest { data ->
+            }.coalesceAfterFirst(200L).collectLatest { data ->
                 try {
                     val hiddenCategoryIds = hiddenHomeHubCategoryIds(
                         categories = data.categories,

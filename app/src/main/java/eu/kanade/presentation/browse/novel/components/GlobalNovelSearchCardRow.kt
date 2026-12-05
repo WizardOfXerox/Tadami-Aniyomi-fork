@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.browse.InLibraryBadge
+import eu.kanade.presentation.browse.LocalBrowseSelectedUrls
 import eu.kanade.presentation.library.components.CommonEntryItemDefaults
 import eu.kanade.presentation.library.components.EntryComfortableGridItem
 import eu.kanade.presentation.theme.aurora.adaptive.auroraCenteredMaxWidth
@@ -65,6 +66,7 @@ fun GlobalNovelSearchCardRow(
                 title = title.title,
                 cover = title.asNovelCover(),
                 isFavorite = title.favorite,
+                isSelected = title.url in LocalBrowseSelectedUrls.current,
                 onClick = { onClick(title) },
                 onLongClick = { onLongClick(title) },
             )
@@ -77,12 +79,14 @@ private fun NovelItem(
     title: String,
     cover: NovelCover,
     isFavorite: Boolean,
+    isSelected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     Box(modifier = Modifier.width(96.dp)) {
         NovelPluginImageWarmupEffect(cover.url, cover.lastModified)
         EntryComfortableGridItem(
+            isSelected = isSelected,
             title = title,
             titleMaxLines = 3,
             coverData = cover,

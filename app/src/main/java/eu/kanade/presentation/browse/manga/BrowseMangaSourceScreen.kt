@@ -160,7 +160,10 @@ fun BrowseSourceContent(
                 onMangaLongClick = onMangaLongClick,
             )
         }
-        LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
+        LibraryDisplayMode.CompactGrid,
+        LibraryDisplayMode.CoverOnlyGrid,
+        LibraryDisplayMode.StaggeredGrid,
+        -> {
             BrowseMangaSourceCompactGrid(
                 mangaList = mangaList,
                 favoriteMangaUrls = favoriteMangaUrls,

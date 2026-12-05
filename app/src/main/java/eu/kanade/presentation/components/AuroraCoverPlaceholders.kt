@@ -5,6 +5,8 @@ import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.painter.Painter
 import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.size.Precision
 import com.tadami.aurora.R
 import eu.kanade.presentation.theme.LocalIsAuroraTheme
 import eu.kanade.presentation.util.rememberResourceBitmapPainter
@@ -81,6 +83,8 @@ fun buildAuroraCoverImageRequest(
 ): ImageRequest {
     return ImageRequest.Builder(context)
         .data(resolveAuroraCoverModel(data))
+        .precision(Precision.INEXACT)
+        .crossfade(false)
         .placeholderMemoryCacheKey(resolveAuroraCoverPlaceholderMemoryCacheKey(data))
         .apply(configure)
         .build()
@@ -94,6 +98,8 @@ fun buildAuroraCoverImageRequestOrNull(
     val resolved = resolveAuroraCoverModel(data) ?: return null
     return ImageRequest.Builder(context)
         .data(resolved)
+        .precision(Precision.INEXACT)
+        .crossfade(false)
         .placeholderMemoryCacheKey(resolveAuroraCoverPlaceholderMemoryCacheKey(data))
         .apply(configure)
         .build()

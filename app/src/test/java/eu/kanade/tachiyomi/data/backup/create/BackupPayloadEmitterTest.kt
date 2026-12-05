@@ -24,6 +24,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupNovelSeries
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupReelsFavorite
 import eu.kanade.tachiyomi.data.backup.models.BackupReelsFollow
+import eu.kanade.tachiyomi.data.backup.models.BackupReelsWatchHistory
 import eu.kanade.tachiyomi.data.backup.models.BackupSource
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
 import eu.kanade.tachiyomi.data.backup.models.BackupStats
@@ -162,5 +163,14 @@ class BackupPayloadEmitterTest {
         backupDiscoveryHidden = listOf(BackupDiscoveryHidden(mediaType = "MANGA", cleanTitle = "title")),
         backupDiscoveryBlacklistTags = listOf(BackupDiscoveryTag(mediaType = "MANGA", tag = "tag")),
         backupAnimeSeries = listOf(BackupAnimeSeries(title = "anime series")),
+        backupReelsWatchHistory = listOf(
+            BackupReelsWatchHistory(
+                videoId = "v1",
+                sourceId = 1L,
+                videoUrl = "https://example.com/reel.mp4",
+                positionMs = 1234L,
+                watchedAt = 1700000000000L,
+            ),
+        ),
     )
 }

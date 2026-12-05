@@ -95,6 +95,7 @@ import eu.kanade.tachiyomi.ui.library.anime.AnimeLibraryTab
 import eu.kanade.tachiyomi.ui.reader.novel.NovelReaderScreen
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import tachiyomi.domain.discovery.model.DiscoveryMediaType
@@ -603,6 +604,22 @@ private fun HomeHubScreen(
     // Direct open тизера: пушит экран тайтла своего медиатипа (fromSource = true).
     openDirectEntry: ((Long) -> Unit)? = null,
 ) {
+    // Open the active section immediately; defer sibling off-screen pager pages briefly so they
+    // don't race the active section for Coil fetcher/decoder slots and DB queries at launch.
+    var hasActivated by remember(section) { mutableStateOf(section == activeSection) }
+    LaunchedEffect(section, activeSection) {
+        if (section == activeSection) {
+            hasActivated = true
+        } else if (!hasActivated) {
+            delay(850L)
+            hasActivated = true
+        }
+    }
+    if (!hasActivated) {
+        Box(Modifier.fillMaxSize())
+        return
+    }
+
     val trimmedQuery = searchQuery?.trim().orEmpty()
     val filteredContent = remember(
         state.hero,
@@ -1003,6 +1020,27 @@ private fun HomeHubScreen(
                         onOpenCatalog = onOpenCatalog,
                         onSelectSource = onSelectSource,
                     )
+                }
+
+                if (state.discoveryEnabled) {
+                    item(key = "home_swipe_entry", contentType = "home_hub_swipe_entry") {
+                        val navigator = LocalNavigator.currentOrThrow
+                        HomeSwipeEntryCard(
+                            onClick = {
+                                navigator.push(
+                                    eu.kanade.tachiyomi.ui.discovery.SwipeDiscoveryScreen(
+                                        section.toDiscoveryMediaType().key,
+                                    ),
+                                )
+                            },
+                        )
+                    }
+                }
+
+                item(key = "home_source_news", contentType = "home_hub_source_news") {
+                    Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        HomeNewsSection(section = section)
+                    }
                 }
 
                 if (historyItems.isNotEmpty()) {

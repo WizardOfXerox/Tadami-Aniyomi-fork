@@ -194,7 +194,13 @@ class LibraryPreferences(
 
     fun languageBadge() = preferenceStore.getBoolean("display_language_badge", false)
 
+    fun trackerScoreBadge() = preferenceStore.getBoolean("display_tracker_score_badge", false)
+
+    fun panoramaCoverMode() = preferenceStore.getBoolean("display_panorama_cover_mode", false)
+
     fun newShowUpdatesCount() = preferenceStore.getBoolean("library_show_updates_count", true)
+
+    fun groupUpdatesBySeries() = preferenceStore.getBoolean("group_updates_by_series", true)
 
     // Common Cache
 

@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.CastConnected
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Subtitles
@@ -65,6 +67,10 @@ fun TopRightPlayerControls(
     showScreenshotButton: Boolean = false,
     onScreenshotClick: () -> Unit = {},
 
+    // cast
+    isCastConnected: Boolean = false,
+    onCastClick: () -> Unit = {},
+
     modifier: Modifier = Modifier,
 ) {
     val isCompactWidth = LocalConfiguration.current.screenWidthDp < 600
@@ -81,6 +87,11 @@ fun TopRightPlayerControls(
             modifier = Modifier
                 .padding(vertical = MaterialTheme.padding.medium, horizontal = buttonSpacing)
                 .size(width = if (isCompactWidth) 42.dp else 48.dp, height = 24.dp),
+        )
+        ControlsButton(
+            icon = if (isCastConnected) Icons.Default.CastConnected else Icons.Default.Cast,
+            onClick = onCastClick,
+            horizontalSpacing = buttonSpacing,
         )
         ControlsButton(
             icon = Icons.Default.Subtitles,

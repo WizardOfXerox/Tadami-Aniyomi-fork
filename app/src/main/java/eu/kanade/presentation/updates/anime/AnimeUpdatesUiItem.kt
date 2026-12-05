@@ -38,6 +38,9 @@ import eu.kanade.presentation.entries.anime.components.EpisodeDownloadAction
 import eu.kanade.presentation.entries.anime.components.EpisodeDownloadIndicator
 import eu.kanade.presentation.entries.components.DotSeparatorText
 import eu.kanade.presentation.entries.components.ItemCover
+import eu.kanade.presentation.updates.ClassicGroupedEntry
+import eu.kanade.presentation.updates.ClassicUpdatesGroupRow
+import eu.kanade.presentation.updates.buildClassicGroupedFromUiModels
 import eu.kanade.presentation.util.animateItemFastScroll
 import eu.kanade.presentation.util.relativeTimeSpanString
 import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
@@ -80,31 +83,55 @@ internal fun LazyListScope.animeUpdatesUiItems(
     onClickCover: (AnimeUpdatesItem) -> Unit,
     onClickUpdate: (AnimeUpdatesItem, altPlayer: Boolean) -> Unit,
     onDownloadEpisode: (List<AnimeUpdatesItem>, EpisodeDownloadAction) -> Unit,
+    groupBySeries: Boolean = false,
+    expandedKeys: MutableMap<String, Boolean> = mutableMapOf(),
 ) {
+    val entries = buildClassicGroupedFromUiModels(
+        uiModels = uiModels,
+        dateOfHeader = { (it as? AnimeUpdatesUiModel.Header)?.date },
+        itemOf = { (it as? AnimeUpdatesUiModel.Item)?.item },
+        groupBySeries = groupBySeries && !selectionMode,
+        expandedKeys = expandedKeys,
+        entryIdOf = { it.update.animeId },
+        titleOf = { it.update.animeTitle },
+        coverOf = { it.update.coverData },
+    )
     items(
-        items = uiModels,
+        items = entries,
         contentType = {
             when (it) {
-                is AnimeUpdatesUiModel.Header -> "header"
-                is AnimeUpdatesUiModel.Item -> "item"
+                is ClassicGroupedEntry.DateHeader -> "header"
+                is ClassicGroupedEntry.SeriesGroup -> "group"
+                is ClassicGroupedEntry.SingleItem -> "item"
             }
         },
         key = {
             when (it) {
-                is AnimeUpdatesUiModel.Header -> "animeUpdatesHeader-${it.hashCode()}"
-                is AnimeUpdatesUiModel.Item -> "animeUpdates-${it.item.update.animeId}-${it.item.update.episodeId}"
+                is ClassicGroupedEntry.DateHeader -> "animeUpdatesHeader-${it.date}"
+                is ClassicGroupedEntry.SeriesGroup -> "animeUpdatesGroup-${it.key}"
+                is ClassicGroupedEntry.SingleItem -> "animeUpdates-${it.item.update.animeId}-${it.item.update.episodeId}"
             }
         },
-    ) { item ->
-        when (item) {
-            is AnimeUpdatesUiModel.Header -> {
+    ) { entry ->
+        when (entry) {
+            is ClassicGroupedEntry.DateHeader -> {
                 ListGroupHeader(
                     modifier = Modifier.animateItemFastScroll(this),
-                    text = relativeDateText(item.date),
+                    text = relativeDateText(entry.date),
                 )
             }
-            is AnimeUpdatesUiModel.Item -> {
-                val updatesItem = item.item
+            is ClassicGroupedEntry.SeriesGroup -> {
+                ClassicUpdatesGroupRow(
+                    modifier = Modifier.animateItemFastScroll(this),
+                    title = entry.title,
+                    count = entry.count,
+                    coverData = entry.coverData,
+                    expanded = expandedKeys[entry.key] == true,
+                    onToggle = { expandedKeys[entry.key] = !(expandedKeys[entry.key] ?: false) },
+                )
+            }
+            is ClassicGroupedEntry.SingleItem -> {
+                val updatesItem = entry.item
                 AnimeUpdatesUiItem(
                     modifier = Modifier.animateItemFastScroll(this),
                     update = updatesItem.update,

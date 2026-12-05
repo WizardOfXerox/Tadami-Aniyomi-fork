@@ -43,6 +43,9 @@ object DownloadQueueUiMapper {
         downloadedBytes: Long? = null,
         currentSpeedBytesPerSecond: Long? = null,
         estimatedTotalBytes: Long? = null,
+        partProgress: List<Float>? = null,
+        activeConnections: Int? = null,
+        turboModeLabel: String? = null,
     ): DownloadQueueUiItem {
         val download = item.download
         val effectiveProgress = progress ?: download.progress
@@ -50,6 +53,9 @@ object DownloadQueueUiMapper {
         val effectiveDownloadedBytes = downloadedBytes ?: download.downloadedBytes
         val effectiveCurrentSpeedBytes = currentSpeedBytesPerSecond ?: download.currentSpeedBytesPerSecond
         val effectiveTotalBytes = estimatedTotalBytes ?: download.estimatedTotalBytes
+        val effectivePartProgress = partProgress ?: download.partProgress
+        val effectiveActiveConns = activeConnections ?: download.activeConnections
+        val effectiveTurboLabel = turboModeLabel ?: download.turboModeLabel
         val progressLabel = when (effectiveStatus) {
             AnimeDownload.State.DOWNLOADED -> "100%"
             AnimeDownload.State.ERROR -> ""
@@ -77,6 +83,13 @@ object DownloadQueueUiMapper {
                 add(speedAndEta)
             }
         }.joinToString("\n")
+        val turboBadge = when {
+            effectiveTurboLabel.isNotBlank() && effectiveActiveConns > 0 ->
+                "$effectiveTurboLabel • $effectiveActiveConns active"
+            effectiveTurboLabel.isNotBlank() -> effectiveTurboLabel
+            effectiveActiveConns > 0 -> "$effectiveActiveConns conn"
+            else -> ""
+        }
         return DownloadQueueUiItem(
             section = DownloadSection.ANIME,
             itemId = download.episode.id.toString(),
@@ -86,6 +99,9 @@ object DownloadQueueUiMapper {
             progressFraction = (effectiveProgress / 100f).coerceIn(0f, 1f),
             progressText = progressLabel,
             progressDetailText = progressDetailText,
+            partProgress = effectivePartProgress,
+            activeConnections = effectiveActiveConns,
+            turboBadge = turboBadge,
             status = when (effectiveStatus) {
                 AnimeDownload.State.DOWNLOADING -> DownloadQueueUiModel.QueueStatus.DOWNLOADING
                 AnimeDownload.State.QUEUE -> DownloadQueueUiModel.QueueStatus.QUEUED

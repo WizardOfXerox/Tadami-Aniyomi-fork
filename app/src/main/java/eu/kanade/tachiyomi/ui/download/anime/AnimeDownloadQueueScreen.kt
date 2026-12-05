@@ -19,11 +19,14 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.download.DownloadQueueItem
 import eu.kanade.presentation.download.DownloadQueueSectionHeader
+import eu.kanade.tachiyomi.data.download.anime.model.AnimeDownload
 import eu.kanade.tachiyomi.ui.download.DownloadQueueUiMapper
 import eu.kanade.tachiyomi.ui.entries.anime.AnimeScreen
 import kotlinx.coroutines.CoroutineScope
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -85,6 +88,15 @@ fun AnimeDownloadQueueScreen(
                         val estimatedTotalBytesState by download.estimatedTotalBytesFlow.collectAsStateWithLifecycle(
                             initialValue = download.estimatedTotalBytes,
                         )
+                        val partProgressState by download.partProgressFlow.collectAsStateWithLifecycle(
+                            initialValue = download.partProgress,
+                        )
+                        val activeConnectionsState by download.activeConnectionsFlow.collectAsStateWithLifecycle(
+                            initialValue = download.activeConnections,
+                        )
+                        val turboModeLabelState by download.turboModeLabelFlow.collectAsStateWithLifecycle(
+                            initialValue = download.turboModeLabel,
+                        )
 
                         val uiItem = DownloadQueueUiMapper.toUiItem(
                             item = item,
@@ -93,10 +105,25 @@ fun AnimeDownloadQueueScreen(
                             downloadedBytes = downloadedBytesState,
                             currentSpeedBytesPerSecond = currentSpeedState,
                             estimatedTotalBytes = estimatedTotalBytesState,
+                            partProgress = partProgressState,
+                            activeConnections = activeConnectionsState,
+                            turboModeLabel = turboModeLabelState,
                         )
                         DownloadQueueItem(
                             item = uiItem,
                             onClickEntry = { navigator.push(AnimeScreen(download.anime.id)) },
+                            onPauseOrResume = {
+                                if (statusState == AnimeDownload.State.DOWNLOADING) {
+                                    screenModel.pauseDownloads()
+                                } else {
+                                    screenModel.startDownloadNow(download.episode.id)
+                                }
+                            },
+                            pauseOrResumeLabel = if (statusState == AnimeDownload.State.DOWNLOADING) {
+                                stringResource(AYMR.strings.download_engine_pause_all)
+                            } else {
+                                stringResource(AYMR.strings.download_engine_resume_all)
+                            },
                             onMoveToTop = {
                                 screenModel.reorder(
                                     reorderWithinHeader(

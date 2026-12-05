@@ -19,6 +19,9 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -29,10 +32,14 @@ import androidx.compose.ui.util.fastAny
 import eu.kanade.presentation.entries.components.DotSeparatorText
 import eu.kanade.presentation.entries.components.EntryBottomActionMenu
 import eu.kanade.presentation.entries.components.ItemCover
+import eu.kanade.presentation.updates.ClassicGroupedEntry
+import eu.kanade.presentation.updates.ClassicUpdatesGroupRow
+import eu.kanade.presentation.updates.buildClassicGroupedFromUiModels
 import eu.kanade.presentation.util.animateItemFastScroll
 import eu.kanade.presentation.util.relativeTimeSpanString
 import eu.kanade.tachiyomi.ui.updates.novel.NovelUpdatesItem
 import eu.kanade.tachiyomi.ui.updates.novel.NovelUpdatesScreenModel
+import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
 import tachiyomi.presentation.core.components.ListGroupHeader
@@ -41,8 +48,13 @@ import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.selectedBackground
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 @Composable
 fun NovelUpdatesScreen(
@@ -70,15 +82,24 @@ fun NovelUpdatesScreen(
                 stringRes = MR.strings.information_no_recent,
                 modifier = Modifier.padding(contentPadding),
             )
-            else -> FastScrollLazyColumn(contentPadding = contentPadding) {
-                lastUpdatedItem(lastUpdated)
-                novelUpdatesUiItems(
-                    uiModels = state.getUiModel(),
-                    selectionMode = state.selectionMode,
-                    onNovelClick = onNovelClick,
-                    onChapterClick = onChapterClick,
-                    onToggleSelection = onToggleSelection,
-                )
+            else -> {
+                val libraryPreferences = remember { Injekt.get<LibraryPreferences>() }
+                val groupBySeries by remember(libraryPreferences) {
+                    libraryPreferences.groupUpdatesBySeries()
+                }.collectAsState()
+                val expandedKeys = remember { mutableStateMapOf<String, Boolean>() }
+                FastScrollLazyColumn(contentPadding = contentPadding) {
+                    lastUpdatedItem(lastUpdated)
+                    novelUpdatesUiItems(
+                        uiModels = state.getUiModel(),
+                        selectionMode = state.selectionMode,
+                        onNovelClick = onNovelClick,
+                        onChapterClick = onChapterClick,
+                        onToggleSelection = onToggleSelection,
+                        groupBySeries = groupBySeries,
+                        expandedKeys = expandedKeys,
+                    )
+                }
             }
         }
     }
@@ -105,30 +126,54 @@ private fun LazyListScope.novelUpdatesUiItems(
     onNovelClick: (Long) -> Unit,
     onChapterClick: (Long) -> Unit,
     onToggleSelection: (NovelUpdatesItem, Boolean) -> Unit,
+    groupBySeries: Boolean = false,
+    expandedKeys: MutableMap<String, Boolean> = mutableMapOf(),
 ) {
+    val entries = buildClassicGroupedFromUiModels(
+        uiModels = uiModels,
+        dateOfHeader = { (it as? NovelUpdatesUiModel.Header)?.date },
+        itemOf = { (it as? NovelUpdatesUiModel.Item)?.item },
+        groupBySeries = groupBySeries && !selectionMode,
+        expandedKeys = expandedKeys,
+        entryIdOf = { it.update.novelId },
+        titleOf = { it.update.novelTitle },
+        coverOf = { it.update.coverData },
+    )
     items(
-        items = uiModels,
+        items = entries,
         key = {
             when (it) {
-                is NovelUpdatesUiModel.Header -> "novelUpdatesHeader-${it.hashCode()}"
-                is NovelUpdatesUiModel.Item -> "novelUpdates-${it.item.update.novelId}-${it.item.update.chapterId}"
+                is ClassicGroupedEntry.DateHeader -> "novelUpdatesHeader-${it.date}"
+                is ClassicGroupedEntry.SeriesGroup -> "novelUpdatesGroup-${it.key}"
+                is ClassicGroupedEntry.SingleItem -> "novelUpdates-${it.item.update.novelId}-${it.item.update.chapterId}"
             }
         },
         contentType = {
             when (it) {
-                is NovelUpdatesUiModel.Header -> "header"
-                is NovelUpdatesUiModel.Item -> "item"
+                is ClassicGroupedEntry.DateHeader -> "header"
+                is ClassicGroupedEntry.SeriesGroup -> "group"
+                is ClassicGroupedEntry.SingleItem -> "item"
             }
         },
     ) { model ->
         when (model) {
-            is NovelUpdatesUiModel.Header -> {
+            is ClassicGroupedEntry.DateHeader -> {
                 ListGroupHeader(
                     modifier = Modifier.animateItemFastScroll(this),
                     text = eu.kanade.presentation.components.relativeDateText(model.date),
                 )
             }
-            is NovelUpdatesUiModel.Item -> {
+            is ClassicGroupedEntry.SeriesGroup -> {
+                ClassicUpdatesGroupRow(
+                    modifier = Modifier.animateItemFastScroll(this),
+                    title = model.title,
+                    count = model.count,
+                    coverData = model.coverData,
+                    expanded = expandedKeys[model.key] == true,
+                    onToggle = { expandedKeys[model.key] = !(expandedKeys[model.key] ?: false) },
+                )
+            }
+            is ClassicGroupedEntry.SingleItem -> {
                 NovelUpdatesItemRow(
                     modifier = Modifier.animateItemFastScroll(this),
                     item = model.item,

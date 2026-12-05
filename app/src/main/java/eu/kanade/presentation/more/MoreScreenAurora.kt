@@ -94,6 +94,7 @@ fun MoreScreenAurora(
     onReelsClick: () -> Unit = {},
     visibleEntryIds: List<MoreEntryId> = MoreEntryId.entries.toList(),
     onCustomizeMenuClick: () -> Unit = {},
+    onProfileClick: () -> Unit = {},
     onDebugCrystalClick: () -> Unit = {},
 ) {
     val colors = AuroraTheme.colors
@@ -266,6 +267,12 @@ fun MoreScreenAurora(
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
+                eu.kanade.tachiyomi.ui.more.MoreProfileQuickCard(
+                    incognitoMode = incognitoMode,
+                    onToggleIncognito = onIncognitoModeChange,
+                    onOpenProfile = onProfileClick,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
             }
 
             item {

@@ -79,5 +79,7 @@ sealed class AchievementEvent {
         LOGO_CLICK,
         SECRET_HALL_UNLOCKED,
         QUOTE_SAVED,
+        TREASURY_CUSTOMIZE,
+        PROFILE_EXPORT,
     }
 }

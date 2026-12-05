@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.entries.manga
 
 import android.content.Context
+import tachiyomi.domain.entries.manga.model.asMangaCover
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -126,6 +127,8 @@ class MangaScreen(
         val isHttpSource = remember { successState.source is HttpSource }
         var showNotesDialog by remember { mutableStateOf(false) }
         var showEditMetadataSheet by remember { mutableStateOf(false) }
+        var showCommentsSheet by remember { mutableStateOf(false) }
+        var showMergedSourcesDialog by remember { mutableStateOf(false) }
         val showScanlatorSelector = successState.showScanlatorSelector &&
             shouldShowMangaScanlatorSelector(
                 isPreferenceEnabled = showMangaScanlatorBranches,
@@ -144,8 +147,12 @@ class MangaScreen(
             }
         }
 
-        MangaScreen(
-            state = successState,
+        eu.kanade.presentation.theme.DynamicCoverThemeOverlay(
+            coverData = successState.manga.asMangaCover(),
+            cacheKey = "manga:${successState.manga.id}:${successState.manga.coverLastModified}",
+        ) {
+            MangaScreen(
+                state = successState,
             snackbarHostState = screenModel.snackbarHostState,
             nextUpdate = successState.manga.expectedNextUpdate,
             isTabletUi = isTabletUi(),
@@ -249,6 +256,9 @@ class MangaScreen(
             onAllChapterSelected = screenModel::toggleAllSelection,
             onInvertSelection = screenModel::invertSelection,
             onRetrySuggestions = screenModel::retrySuggestions,
+            onOpenComments = { showCommentsSheet = true },
+            onManageMerged = { showMergedSourcesDialog = true },
+            mergedCount = successState.mergedReferences.size,
             onOpenSuggestions = {
                 val seed = screenModel.getSuggestionSeed()
                     ?: eu.kanade.tachiyomi.data.suggestions.SuggestionSeed(
@@ -268,6 +278,7 @@ class MangaScreen(
                 )
             },
         )
+        }
 
         var showScanlatorsDialog by remember { mutableStateOf(false) }
 
@@ -281,6 +292,7 @@ class MangaScreen(
         when (val dialog = successState.dialog) {
             null -> {}
             is MangaScreenModel.Dialog.ChangeCategory -> {
+                val createCategory = eu.kanade.presentation.category.components.rememberMangaCategoryCreator()
                 ChangeCategoryDialog(
                     initialSelection = dialog.initialSelection,
                     onDismissRequest = onDismissRequest,
@@ -291,6 +303,7 @@ class MangaScreen(
                     onConfirm = { include, _ ->
                         screenModel.moveMangaToCategoriesAndAddToLibrary(dialog.manga, include)
                     },
+                    onCreateCategory = createCategory,
                 )
             }
             is MangaScreenModel.Dialog.DeleteChapters -> {
@@ -425,6 +438,25 @@ class MangaScreen(
                 excludedScanlators = successState.excludedScanlators,
                 onDismissRequest = { showScanlatorsDialog = false },
                 onConfirm = screenModel::setExcludedScanlators,
+            )
+        }
+
+        if (showCommentsSheet) {
+            eu.kanade.presentation.entries.components.EntryCommentsSheet(
+                title = successState.manga.displayTitle,
+                mediaKind = eu.kanade.tachiyomi.data.comments.CommentMediaKind.MANGA,
+                onDismissRequest = { showCommentsSheet = false },
+            )
+        }
+
+        if (showMergedSourcesDialog) {
+            eu.kanade.presentation.entries.components.ManageMergedSourcesDialog(
+                initialQuery = successState.manga.displayTitle,
+                mergedReferences = successState.mergedReferences,
+                onSearchCandidates = { q -> screenModel.searchMergedCandidates(q) },
+                onAddMergedCandidate = { c -> screenModel.addMergedCandidate(c) },
+                onRemoveMergedReference = screenModel::removeMergedReference,
+                onDismissRequest = { showMergedSourcesDialog = false },
             )
         }
 

@@ -19,7 +19,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -76,8 +78,6 @@ fun FullscreenPosterBackground(
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
-    val scrollOffset = scrollOffsetState.value
-    val firstVisibleItemIndex = firstVisibleItemIndexState.value
     val placeholderPainter = rememberAuroraCoverPlaceholderPainter(AuroraCoverPlaceholderVariant.Wide)
     val coverCache = remember { Injekt.get<AnimeCoverCache>() }
     // Issue #154: surface the user-set custom cover on the details poster,
@@ -108,32 +108,6 @@ fun FullscreenPosterBackground(
     val posterModel = posterRequest.primaryUrl ?: posterRequest.fallbackUrl ?: posterRequest.customCoverFile?.path
     val posterColorFilter = rememberAuroraPosterColorFilter()
 
-    val hasScrolledAway = firstVisibleItemIndex > 0 || scrollOffset > 100
-
-    // PERF (backported from novel Aurora): direct values on initial to avoid anim cost on every open.
-    val rawDim = if (hasScrolledAway) 0.7f else (scrollOffset / 100f).coerceIn(0f, 0.7f)
-    val rawBlur = if (hasScrolledAway) {
-        1f
-    } else {
-        (scrollOffset / 100f).coerceIn(0f, 1f)
-    }
-
-    val dimAlpha by animateFloatAsState(
-        targetValue = rawDim,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = if (hasScrolledAway) Spring.StiffnessLow else Spring.StiffnessMedium,
-        ),
-        label = "dimAlpha",
-    )
-    val blurOverlayAlpha by animateFloatAsState(
-        targetValue = rawBlur,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = if (hasScrolledAway) Spring.StiffnessLow else Spring.StiffnessMedium,
-        ),
-        label = "blurOverlayAlpha",
-    )
     val containerWidthPx = with(density) { configuration.screenWidthDp.dp.roundToPx() }
     val containerHeightPx = with(density) { configuration.screenHeightDp.dp.roundToPx() }
     val placeholderPosterUrl = resolvedCoverUrlFallback?.takeIf { it.isNotBlank() } ?: anime.thumbnailUrl
@@ -283,27 +257,12 @@ fun FullscreenPosterBackground(
 
             val activePosterPainter = if (isHighResPosterReady) backgroundPainter else previewLayerPainter
 
-            // PERF: guard the blur layer cost on initial Aurora title open.
-            val shouldApplyBlurLayer by remember {
-                derivedStateOf {
-                    blurOverlayAlpha > 0.08f &&
-                        shouldDrawAuroraPosterBlurOverlay(blurOverlayAlpha)
-                }
-            }
-            if (shouldApplyBlurLayer) {
-                Image(
-                    painter = activePosterPainter,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    colorFilter = posterColorFilter,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            alpha = blurOverlayAlpha
-                        }
-                        .auroraPosterBlur(20.dp),
-                )
-            }
+            AnimeFullscreenPosterScrollBlurOverlay(
+                painter = activePosterPainter,
+                colorFilter = posterColorFilter,
+                scrollOffsetState = scrollOffsetState,
+                firstVisibleItemIndexState = firstVisibleItemIndexState,
+            )
         } else {
             Image(
                 painter = placeholderPainter,
@@ -319,16 +278,94 @@ fun FullscreenPosterBackground(
                 .background(resolveAuroraPosterScrimBrush(colors)),
         )
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawWithCache {
-                    val color = if (colors.isDark) Color.Black else colors.background
-                    val factor = if (colors.isDark) 1f else 0.35f
-                    onDrawBehind {
-                        drawRect(color = color, alpha = dimAlpha * factor)
-                    }
-                },
+        AnimeFullscreenPosterScrollDimOverlay(
+            isDark = colors.isDark,
+            backgroundColor = colors.background,
+            scrollOffsetState = scrollOffsetState,
+            firstVisibleItemIndexState = firstVisibleItemIndexState,
         )
     }
+}
+
+@Composable
+private fun AnimeFullscreenPosterScrollBlurOverlay(
+    painter: Painter,
+    colorFilter: ColorFilter?,
+    scrollOffsetState: State<Int>,
+    firstVisibleItemIndexState: State<Int>,
+) {
+    val blurParams by remember {
+        derivedStateOf {
+            val firstVisible = firstVisibleItemIndexState.value
+            val offset = scrollOffsetState.value
+            val scrolledAway = firstVisible > 0 || offset > 100
+            val rawBlur = if (scrolledAway) 1f else (offset / 100f).coerceIn(0f, 1f)
+            rawBlur to scrolledAway
+        }
+    }
+    val (rawBlur, hasScrolledAway) = blurParams
+    val blurOverlayAlpha by animateFloatAsState(
+        targetValue = rawBlur,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = if (hasScrolledAway) Spring.StiffnessLow else Spring.StiffnessMedium,
+        ),
+        label = "blurOverlayAlpha",
+    )
+    val shouldApplyBlurLayer by remember {
+        derivedStateOf {
+            blurOverlayAlpha > 0.08f &&
+                shouldDrawAuroraPosterBlurOverlay(blurOverlayAlpha)
+        }
+    }
+    if (shouldApplyBlurLayer) {
+        Image(
+            painter = painter,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            colorFilter = colorFilter,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = blurOverlayAlpha }
+                .auroraPosterBlur(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun AnimeFullscreenPosterScrollDimOverlay(
+    isDark: Boolean,
+    backgroundColor: Color,
+    scrollOffsetState: State<Int>,
+    firstVisibleItemIndexState: State<Int>,
+) {
+    val dimParams by remember {
+        derivedStateOf {
+            val firstVisible = firstVisibleItemIndexState.value
+            val offset = scrollOffsetState.value
+            val scrolledAway = firstVisible > 0 || offset > 100
+            val rawDim = if (scrolledAway) 0.7f else (offset / 100f).coerceIn(0f, 0.7f)
+            rawDim to scrolledAway
+        }
+    }
+    val (rawDim, hasScrolledAway) = dimParams
+    val dimAlpha by animateFloatAsState(
+        targetValue = rawDim,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = if (hasScrolledAway) Spring.StiffnessLow else Spring.StiffnessMedium,
+        ),
+        label = "dimAlpha",
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val color = if (isDark) Color.Black else backgroundColor
+                val factor = if (isDark) 1f else 0.35f
+                onDrawBehind {
+                    drawRect(color = color, alpha = dimAlpha * factor)
+                }
+            },
+    )
 }

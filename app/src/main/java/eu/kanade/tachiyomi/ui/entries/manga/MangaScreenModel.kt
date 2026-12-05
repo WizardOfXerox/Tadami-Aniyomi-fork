@@ -87,6 +87,8 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -175,6 +177,9 @@ class MangaScreenModel(
     private val suggestionCoordinator: SuggestionCoordinator = Injekt.get(),
     private val sourcePreferences: SourcePreferences = Injekt.get(),
     private val removeMangaFromSeries: RemoveMangaFromSeries = Injekt.get(),
+    private val mergedRepository: eu.kanade.domain.entries.merged.MangaMergedRepository = Injekt.get(),
+    private val chapterRepository: tachiyomi.domain.items.chapter.repository.ChapterRepository = Injekt.get(),
+    private val mergedCoordinator: eu.kanade.domain.entries.merged.MergedEntryCoordinator = Injekt.get(),
     val snackbarHostState: SnackbarHostState = SnackbarHostState(),
 ) : StateScreenModel<MangaScreenModel.State>(State.Loading) {
 
@@ -492,10 +497,33 @@ class MangaScreenModel(
             mutableState.value = it
         }
         screenModelScope.launchIO {
-            getMangaAndChapters.subscribe(mangaId, applyScanlatorFilter = true)
+            val mergedDataFlow = mergedRepository.subscribe(mangaId)
+                .flatMapLatest { refs ->
+                    if (refs.isEmpty()) {
+                        flowOf(
+                            Triple(refs, emptyMap<Long, Manga>(), emptyList<Chapter>()),
+                        )
+                    } else {
+                        val mergedMangas = refs.mapNotNull { ref -> mangaRepository.getMangaById(ref.entryId) }
+                            .associateBy { it.id }
+                        val chapterFlows = refs.map { ref ->
+                            chapterRepository.getChapterByMangaIdAsFlow(ref.entryId, false)
+                        }
+                        combine(chapterFlows) { lists ->
+                            Triple(refs, mergedMangas, lists.flatMap { it.toList() })
+                        }
+                    }
+                }
+            combine(
+                getMangaAndChapters.subscribe(mangaId, applyScanlatorFilter = true),
+                mergedDataFlow,
+            ) { (manga, chapters), (mergedRefs, mergedMangas, mergedChapters) ->
+                Triple(manga, chapters + mergedChapters, mergedRefs to mergedMangas)
+            }
                 .distinctUntilChanged()
                 .flowWithLifecycle(lifecycle)
-                .collectLatest { (manga, chapters) ->
+                .collectLatest { (manga, chapters, mergedPair) ->
+                    val (mergedRefs, mergedMangas) = mergedPair
                     val previousManga = successState?.manga
                     val metadataChanged = previousManga == null ||
                         previousManga.initialized != manga.initialized ||
@@ -509,12 +537,13 @@ class MangaScreenModel(
                             manga = manga,
                             selectedIds = selectedChapterIds,
                             isChapterDownloaded = { chapter ->
+                                val owner = mergedMangas[chapter.mangaId] ?: manga
                                 downloadManager.isChapterDownloaded(
                                     chapter.name,
                                     chapter.scanlator,
-                                    manga.title,
-                                    manga.source,
-                                    mangaId = manga.id,
+                                    owner.title,
+                                    owner.source,
+                                    mangaId = owner.id,
                                     chapterId = chapter.id,
                                 )
                             },
@@ -524,6 +553,8 @@ class MangaScreenModel(
                             manga = manga,
                             chapters = mappedChapters,
                             chapterSourcePreview = null, // real persisted data arrived, clear preview
+                            mergedReferences = mergedCoordinator.toMangaDisplayItems(mergedRefs),
+                            mergedEntryMap = mergedMangas,
                         )
                     }
                     if (metadataChanged) {
@@ -746,6 +777,7 @@ class MangaScreenModel(
             updateSuccessState { it.copy(isRefreshingData = true) }
             // One combined call: a 1.6 source rejects concurrent getMangaUpdate for the same entry.
             fetchMangaAndChaptersFromSource(manualFetch)
+            runCatching { mergedCoordinator.refreshMergedManga(mangaId) }
             updateSuccessState { it.copy(isRefreshingData = false) }
             successState?.manga?.id?.let { launchMetadataLoad(it).join() }
         }
@@ -1744,8 +1776,11 @@ class MangaScreenModel(
      * @param chapters the list of chapters to download.
      */
     private fun downloadChapters(chapters: List<Chapter>) {
-        val manga = successState?.manga ?: return
-        downloadManager.downloadChapters(manga, chapters)
+        val state = successState ?: return
+        chapters.groupBy { it.mangaId }.forEach { (ownerId, group) ->
+            val owner = state.mergedEntryMap[ownerId] ?: state.manga
+            downloadManager.downloadChapters(owner, group)
+        }
         toggleAllSelection(false)
     }
 
@@ -1775,9 +1810,15 @@ class MangaScreenModel(
                     updateSuccessState {
                         it.copy(deletionProgress = State.Success.ChapterDeletionProgress(0, chapters.size))
                     }
-                    val deleted = downloadManager.deleteChapters(chapters, state.manga, state.source) { done, total ->
-                        updateSuccessState {
-                            it.copy(deletionProgress = State.Success.ChapterDeletionProgress(done, total))
+                    val srcMgr = Injekt.get<MangaSourceManager>()
+                    var deleted = 0
+                    chapters.groupBy { it.mangaId }.forEach { (ownerId, group) ->
+                        val owner = state.mergedEntryMap[ownerId] ?: state.manga
+                        val ownerSource = srcMgr.getOrStub(owner.source)
+                        deleted += downloadManager.deleteChapters(group, owner, ownerSource) { done, total ->
+                            updateSuccessState {
+                                it.copy(deletionProgress = State.Success.ChapterDeletionProgress(done, total))
+                            }
                         }
                     }
                     updateSuccessState { it.copy(deletionProgress = null) }
@@ -2159,6 +2200,28 @@ class MangaScreenModel(
         updateSuccessState { it.copy(chapterSearchQuery = query) }
     }
 
+    suspend fun searchMergedCandidates(
+        query: String,
+    ): List<eu.kanade.presentation.entries.components.MergedSourceCandidate> {
+        val state = successState ?: return emptyList()
+        return mergedCoordinator.searchMangaCandidates(
+            query = query,
+            excludeSourceId = state.manga.source,
+            excludeEntryUrl = state.manga.url,
+        )
+    }
+
+    suspend fun addMergedCandidate(candidate: eu.kanade.presentation.entries.components.MergedSourceCandidate) {
+        val state = successState ?: return
+        mergedCoordinator.addMergedManga(state.manga.id, candidate)
+    }
+
+    fun removeMergedReference(refId: Long) {
+        screenModelScope.launchIO {
+            mergedRepository.deleteById(refId)
+        }
+    }
+
     sealed interface State {
         @Immutable
         data object Loading : State
@@ -2189,6 +2252,8 @@ class MangaScreenModel(
             /** Display-only preview from source list (after getChapterList, before full sync). Real persisted chapters come via DB flow. */
             val chapterSourcePreview: List<ChapterList.Item>? = null,
             val chapterSearchQuery: String = "",
+            val mergedReferences: List<eu.kanade.presentation.entries.components.MergedReferenceDisplayItem> = emptyList(),
+            val mergedEntryMap: Map<Long, Manga> = emptyMap(),
         ) : State {
             @Immutable
             data class ChapterDeletionProgress(val deleted: Int, val total: Int)

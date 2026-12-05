@@ -21,6 +21,7 @@ import eu.kanade.tachiyomi.extension.matchesExtensionFeature
 import eu.kanade.tachiyomi.util.lang.Hash
 import eu.kanade.tachiyomi.util.storage.copyAndSetReadOnlyTo
 import eu.kanade.tachiyomi.util.system.ChildFirstPathClassLoader
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
@@ -281,7 +282,10 @@ internal object AnimeExtensionLoader {
         }
 
         // Load each extension concurrently and wait for completion
-        return runBlocking {
+        val loadDispatcher = Dispatchers.IO.limitedParallelism(
+            Runtime.getRuntime().availableProcessors().coerceIn(4, 8),
+        )
+        return runBlocking(loadDispatcher) {
             val deferred = extPkgs.map {
                 async { loadExtension(context, it, trustedFingerprints) }
             }

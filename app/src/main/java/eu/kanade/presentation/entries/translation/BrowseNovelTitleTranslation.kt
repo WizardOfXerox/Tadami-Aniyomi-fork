@@ -20,6 +20,10 @@ fun rememberBrowseNovelTitleTranslation(
     enabled: Boolean,
     allowedSourceFamilies: Set<String>,
 ): String {
+    if (!enabled || title.isBlank()) {
+        return title
+    }
+
     val networkHelper = remember { Injekt.get<NetworkHelper>() }
     val translationService = remember(networkHelper) {
         GoogleTranslationService(client = networkHelper.client)

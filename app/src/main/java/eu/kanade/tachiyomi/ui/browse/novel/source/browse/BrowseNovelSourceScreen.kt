@@ -27,8 +27,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,9 +53,12 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.core.util.ifNovelSourcesLoaded
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.presentation.browse.BrowseBulkActionBar
+import eu.kanade.presentation.browse.LocalBrowseSelectedUrls
 import eu.kanade.presentation.browse.RemoveEntryDialog
 import eu.kanade.presentation.browse.components.chromeAccentDetails
 import eu.kanade.presentation.browse.novel.BrowseNovelSourceContent
+import eu.kanade.presentation.browse.resolveBrowseRangeAddition
 import eu.kanade.presentation.browse.novel.MissingNovelSourceScreen
 import eu.kanade.presentation.browse.novel.components.BrowseNovelSourceToolbar
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
@@ -119,9 +125,13 @@ data class BrowseNovelSourceScreen(
         val state by screenModel.state.collectAsStateWithLifecycle()
         val favoriteNovelUrls by screenModel.favoriteNovelUrls.collectAsStateWithLifecycle()
         val navigator = LocalNavigator.currentOrThrow
+        val context = LocalContext.current
         val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current
+        var bulkSelectionMode by remember { mutableStateOf(false) }
+        val selectedNovels = remember { mutableStateMapOf<String, tachiyomi.domain.entries.novel.model.Novel>() }
+        var lastSelectedUrl by remember { mutableStateOf<String?>(null) }
 
         // RESH-B1 (BRN-10/BGS-5): the static queryEvent Channel is gone (send() suspended with
         // no composed browse screen; the pager screen's visibility semantics allowed two
@@ -146,6 +156,8 @@ data class BrowseNovelSourceScreen(
             return
         }
         val sourceWebUrl = resolveNovelSourceWebUrl(screenModel.source)
+
+        val pagingNovels = screenModel.novelPagerFlowFlow.collectAsLazyPagingItems()
 
         Scaffold(
             topBar = {
@@ -177,6 +189,14 @@ data class BrowseNovelSourceScreen(
                             { navigator.push(screen) }
                         },
                         onSearch = screenModel::search,
+                        isSelectionMode = bulkSelectionMode,
+                        onToggleSelectionMode = {
+                            bulkSelectionMode = !bulkSelectionMode
+                            if (!bulkSelectionMode) {
+                                selectedNovels.clear()
+                                lastSelectedUrl = null
+                            }
+                        },
                     )
 
                     // Sticky чип-бар листинга (прототип каталога): стеклянные плашки-пилюли
@@ -230,61 +250,107 @@ data class BrowseNovelSourceScreen(
                 }
             },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            bottomBar = {
+                BrowseBulkActionBar(
+                    visible = bulkSelectionMode,
+                    selectedCount = selectedNovels.size,
+                    onFavoriteAll = {
+                        screenModel.bulkAddFavorites(selectedNovels.values.toList())
+                        selectedNovels.clear()
+                        lastSelectedUrl = null
+                        bulkSelectionMode = false
+                    },
+                    onSelectAllLoaded = {
+                        pagingNovels.itemSnapshotList.items.forEach { novel ->
+                            selectedNovels[novel.url] = novel
+                            lastSelectedUrl = novel.url
+                        }
+                    },
+                    onClear = {
+                        selectedNovels.clear()
+                        lastSelectedUrl = null
+                        bulkSelectionMode = false
+                    },
+                )
+            },
         ) { paddingValues ->
-            val pagingNovels = screenModel.novelPagerFlowFlow.collectAsLazyPagingItems()
-            BrowseNovelSourceContent(
-                source = screenModel.source,
-                novels = pagingNovels,
-                favoriteNovelUrls = favoriteNovelUrls,
-                displayMode = screenModel.displayMode,
-                snackbarHostState = snackbarHostState,
-                contentPadding = paddingValues,
-                onNovelClick = { novel ->
-                    if (Injekt.get<SourcePreferences>().titleCarouselEnabled().get()) {
-                        val snapshot = (0 until pagingNovels.itemCount).mapNotNull { index -> pagingNovels[index]?.id }
-                        val index = snapshot.indexOf(novel.id)
-                        // BFEED-17: -1 used to be coerced to 0 - the carousel opened on an
-                        // UNRELATED first title; fall back to the plain entry screen.
-                        if (index < 0) {
-                            navigator.push(NovelScreen(novel.id, true))
+            CompositionLocalProvider(LocalBrowseSelectedUrls provides selectedNovels.keys.toSet()) {
+                BrowseNovelSourceContent(
+                    source = screenModel.source,
+                    novels = pagingNovels,
+                    favoriteNovelUrls = favoriteNovelUrls,
+                    displayMode = screenModel.displayMode,
+                    snackbarHostState = snackbarHostState,
+                    contentPadding = paddingValues,
+                    onNovelClick = { novel ->
+                        if (bulkSelectionMode) {
+                            if (selectedNovels.containsKey(novel.url)) {
+                                selectedNovels.remove(novel.url)
+                            } else {
+                                selectedNovels[novel.url] = novel
+                                lastSelectedUrl = novel.url
+                            }
+                            return@BrowseNovelSourceContent
+                        }
+                        if (Injekt.get<SourcePreferences>().titleCarouselEnabled().get()) {
+                            val snapshot = (0 until pagingNovels.itemCount).mapNotNull { index -> pagingNovels[index]?.id }
+                            val index = snapshot.indexOf(novel.id)
+                            // BFEED-17: -1 used to be coerced to 0 - the carousel opened on an
+                            // UNRELATED first title; fall back to the plain entry screen.
+                            if (index < 0) {
+                                navigator.push(NovelScreen(novel.id, true))
+                            } else {
+                                navigator.push(
+                                    TitleCarouselScreen(
+                                        type = TitleCarouselType.Novel,
+                                        sourceId = screenModel.source.id,
+                                        initialTitleIds = snapshot,
+                                        initialIndex = index,
+                                        listingQuery = state.listing.query,
+                                        filtersJson = state.filters
+                                            .takeIf { it.isNotEmpty() }
+                                            ?.let { SavedSearchFilterSerializer.serialize(it) },
+                                    ),
+                                )
+                            }
                         } else {
-                            navigator.push(
-                                TitleCarouselScreen(
-                                    type = TitleCarouselType.Novel,
-                                    sourceId = screenModel.source.id,
-                                    initialTitleIds = snapshot,
-                                    initialIndex = index,
-                                    listingQuery = state.listing.query,
-                                    filtersJson = state.filters
-                                        .takeIf { it.isNotEmpty() }
-                                        ?.let { SavedSearchFilterSerializer.serialize(it) },
-                                ),
-                            )
+                            navigator.push(NovelScreen(novel.id, true))
                         }
-                    } else {
-                        navigator.push(NovelScreen(novel.id, true))
-                    }
-                },
-                onNovelLongClick = { novel ->
-                    scope.launchIO {
-                        val duplicateNovel = screenModel.getDuplicateLibraryNovel(novel)
-                        val isFavorite = novel.url in favoriteNovelUrls
-                        when {
-                            isFavorite -> screenModel.setDialog(
-                                BrowseNovelSourceScreenModel.Dialog.RemoveNovel(novel),
+                    },
+                    onNovelLongClick = { novel ->
+                        if (bulkSelectionMode) {
+                            val rangeItems = resolveBrowseRangeAddition(
+                                items = pagingNovels.itemSnapshotList.items,
+                                selectedUrls = selectedNovels.keys,
+                                lastSelectedUrl = lastSelectedUrl,
+                                targetItem = novel,
+                                urlOf = { it.url },
                             )
-                            duplicateNovel != null -> screenModel.setDialog(
-                                BrowseNovelSourceScreenModel.Dialog.AddDuplicateNovel(
-                                    novel = novel,
-                                    duplicate = duplicateNovel,
-                                ),
-                            )
-                            else -> screenModel.addFavorite(novel)
+                            rangeItems.forEach { selectedNovels[it.url] = it }
+                            lastSelectedUrl = novel.url
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            return@BrowseNovelSourceContent
                         }
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    }
-                },
-            )
+                        scope.launchIO {
+                            val duplicateNovel = screenModel.getDuplicateLibraryNovel(novel)
+                            val isFavorite = novel.url in favoriteNovelUrls
+                            when {
+                                isFavorite -> screenModel.setDialog(
+                                    BrowseNovelSourceScreenModel.Dialog.RemoveNovel(novel),
+                                )
+                                duplicateNovel != null -> screenModel.setDialog(
+                                    BrowseNovelSourceScreenModel.Dialog.AddDuplicateNovel(
+                                        novel = novel,
+                                        duplicate = duplicateNovel,
+                                    ),
+                                )
+                                else -> screenModel.addFavorite(novel)
+                            }
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                    },
+                )
+            }
 
             val onDismissRequest = { screenModel.setDialog(null) }
             when (val dialog = state.dialog) {
@@ -357,6 +423,7 @@ data class BrowseNovelSourceScreen(
                     )
                 }
                 is BrowseNovelSourceScreenModel.Dialog.ChangeNovelCategory -> {
+                    val createCategory = eu.kanade.presentation.category.components.rememberNovelCategoryCreator()
                     ChangeCategoryDialog(
                         initialSelection = dialog.initialSelection,
                         onDismissRequest = onDismissRequest,
@@ -368,6 +435,7 @@ data class BrowseNovelSourceScreen(
                             screenModel.changeNovelFavorite(dialog.novel)
                             screenModel.moveNovelToCategories(dialog.novel, include)
                         },
+                        onCreateCategory = createCategory,
                     )
                 }
                 null -> Unit

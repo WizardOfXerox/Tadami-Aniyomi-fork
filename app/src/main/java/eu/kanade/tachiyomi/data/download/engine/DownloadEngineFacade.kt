@@ -111,9 +111,13 @@ class DownloadEngineFacade(
             completionTracker.reset()
         }
 
-        // ETA stays hidden until every backend exposes reliable total bytes.
-        // This is intentionally honest: no fake estimate is better than a polished lie.
-        val speedSnapshot = speedTracker.snapshot(remainingBytes = null)
+        val animeRemainingBytes = if (mangaQueue.isEmpty() && novelState.queueCount == 0) {
+            animeQueue.sumOf { (it.estimatedTotalBytes - it.downloadedBytes).coerceAtLeast(0L) }
+                .takeIf { it > 0L }
+        } else {
+            null
+        }
+        val speedSnapshot = speedTracker.snapshot(remainingBytes = animeRemainingBytes)
         val stats = storageStats.get()
 
         return DownloadEngineSnapshot(

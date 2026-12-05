@@ -533,6 +533,8 @@ fun PlayerControls(
                         onMoreLongClick = { viewModel.showPanel(Panels.VideoFilters) },
                         showScreenshotButton = longPressAction == LongPressGesture.PlaybackSpeed,
                         onScreenshotClick = { viewModel.showSheet(Sheets.Screenshot) },
+                        isCastConnected = viewModel.connectedCastDevice.collectAsStateWithLifecycle().value != null,
+                        onCastClick = { viewModel.showSheet(Sheets.Cast) },
                     )
                 }
                 // Shared actions for customizable bottom control slots
@@ -795,6 +797,18 @@ private fun PlayerSheetsHost(
     val currentSource by viewModel.currentSource.collectAsStateWithLifecycle()
     val showFailedHosters by playerPreferences.showFailedHosters().collectAsStateWithLifecycle()
     val emptyHosters by playerPreferences.showEmptyHosters().collectAsStateWithLifecycle()
+    val isSniffingStreams by viewModel.isSniffingStreams.collectAsStateWithLifecycle()
+    val streamHudSummary by viewModel.streamHudSummary.collectAsStateWithLifecycle()
+    val currentVideo by viewModel.currentVideo.collectAsStateWithLifecycle()
+
+    LaunchedEffect(sheetShown, currentVideo) {
+        if (sheetShown == Sheets.QualityTracks) {
+            while (coroutineContext[kotlinx.coroutines.Job]?.isActive != false) {
+                viewModel.refreshStreamHud()
+                kotlinx.coroutines.delay(1_000L)
+            }
+        }
+    }
 
     val immutableSubtitles = remember(subtitles) { subtitles.toImmutableList() }
     val immutableSelectedSubtitles = remember(selectedSubtitles) { selectedSubtitles.toList().toImmutableList() }
@@ -833,6 +847,9 @@ private fun PlayerSheetsHost(
         onClickHoster = viewModel::onHosterClicked,
         onClickVideo = viewModel::onVideoClicked,
         displayHosters = Pair(showFailedHosters, emptyHosters),
+        isSniffingStreams = isSniffingStreams,
+        onSniffStreams = { viewModel.sniffCurrentEpisodeStreams(autoTriggered = false) },
+        streamHudText = streamHudSummary,
         chapter = currentChapterSegment,
         chapters = chapterSegments,
         onSeekToChapter = {
@@ -871,6 +888,9 @@ private fun PlayerSheetsHost(
         },
         onOpenPanel = viewModel::showPanel,
         onReloadPlayer = onReloadPlayer,
+        connectedCastDevice = viewModel.connectedCastDevice.collectAsStateWithLifecycle().value,
+        onSelectCastDevice = viewModel::startCast,
+        onStopCast = viewModel::stopCast,
         onDismissRequest = { viewModel.showSheet(Sheets.None) },
         dismissSheet = dismissSheet,
     )

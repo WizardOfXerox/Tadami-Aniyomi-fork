@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.entries.novel
 
 import android.content.Context
+import tachiyomi.domain.entries.novel.model.asNovelCover
 import android.content.Intent
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
@@ -206,6 +207,8 @@ class NovelScreen(
         var epubExportProgress by remember { mutableStateOf<NovelEpubExportProgress?>(null) }
         var showNotesDialog by remember { mutableStateOf(false) }
         var showEditMetadataSheet by remember { mutableStateOf(false) }
+        var showCommentsSheet by remember { mutableStateOf(false) }
+        var showMergedSourcesDialog by remember { mutableStateOf(false) }
         var deleteDownloadsRequest by remember {
             mutableStateOf<Pair<NovelDownloadDeletionMode, Int>?>(null)
         }
@@ -401,8 +404,12 @@ class NovelScreen(
             }
         }
 
-        NovelScreen(
-            state = successState,
+        eu.kanade.presentation.theme.DynamicCoverThemeOverlay(
+            coverData = successState.novel.asNovelCover(),
+            cacheKey = "novel:${successState.novel.id}:${successState.novel.coverLastModified}",
+        ) {
+            NovelScreen(
+                state = successState,
             isFromSource = fromSource,
             snackbarHostState = screenModel.snackbarHostState,
             onBack = navigator::pop,
@@ -504,7 +511,8 @@ class NovelScreen(
                             ?: current?.chapterSourcePreview?.firstOrNull { it.id == chapterId }
                         if (ch != null) {
                             val real = screenModel.resolveChapterForOpen(ch)
-                            navigator.push(NovelReaderScreen(real.id, srcId))
+                            val targetSourceId = current?.mergedEntryMap?.get(real.novelId)?.source ?: srcId
+                            navigator.push(NovelReaderScreen(real.id, targetSourceId))
                         } else {
                             navigator.push(NovelReaderScreen(chapterId, srcId))
                         }
@@ -592,6 +600,9 @@ class NovelScreen(
             onSaveScrollPosition = screenModel::saveScrollPosition,
             onClickEditInfo = { showEditMetadataSheet = true },
             onRetrySuggestions = screenModel::retrySuggestions,
+            onOpenComments = { showCommentsSheet = true },
+            onManageMerged = { showMergedSourcesDialog = true },
+            mergedCount = successState.mergedReferences.size,
             onOpenSuggestions = {
                 val seed = screenModel.getSuggestionSeed()
                     ?: eu.kanade.tachiyomi.data.suggestions.SuggestionSeed(
@@ -637,6 +648,7 @@ class NovelScreen(
             },
             onToggleReadAsBook = screenModel::setBookEnabled,
         )
+        }
 
         if (showBatchDownloadDialog) {
             NovelBatchDownloadDialog(
@@ -756,6 +768,25 @@ class NovelScreen(
                     }
                     showTranslatedChapterPickerDialog = false
                 },
+            )
+        }
+
+        if (showCommentsSheet) {
+            eu.kanade.presentation.entries.components.EntryCommentsSheet(
+                title = successState.novel.displayTitle,
+                mediaKind = eu.kanade.tachiyomi.data.comments.CommentMediaKind.NOVEL,
+                onDismissRequest = { showCommentsSheet = false },
+            )
+        }
+
+        if (showMergedSourcesDialog) {
+            eu.kanade.presentation.entries.components.ManageMergedSourcesDialog(
+                initialQuery = successState.novel.displayTitle,
+                mergedReferences = successState.mergedReferences,
+                onSearchCandidates = { q -> screenModel.searchMergedCandidates(q) },
+                onAddMergedCandidate = { c -> screenModel.addMergedCandidate(c) },
+                onRemoveMergedReference = screenModel::removeMergedReference,
+                onDismissRequest = { showMergedSourcesDialog = false },
             )
         }
 
@@ -1032,6 +1063,7 @@ class NovelScreen(
                 }
             }
             is NovelScreenModel.Dialog.ChangeCategory -> {
+                val createCategory = eu.kanade.presentation.category.components.rememberNovelCategoryCreator()
                 ChangeCategoryDialog(
                     initialSelection = dialog.initialSelection,
                     onDismissRequest = {
@@ -1047,6 +1079,7 @@ class NovelScreen(
                     onConfirm = { include, _ ->
                         screenModel.moveNovelToCategoriesAndAddToLibrary(dialog.novel, include)
                     },
+                    onCreateCategory = createCategory,
                 )
             }
         }

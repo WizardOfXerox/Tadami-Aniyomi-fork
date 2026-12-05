@@ -1,0 +1,42 @@
+import kotlin.Boolean;
+
+CREATE TABLE merged_novel_references(
+    _id INTEGER NOT NULL PRIMARY KEY,
+    merge_id INTEGER NOT NULL,
+    entry_id INTEGER NOT NULL,
+    source_id INTEGER NOT NULL,
+    entry_url TEXT NOT NULL,
+    entry_title TEXT NOT NULL,
+    priority INTEGER NOT NULL DEFAULT 0,
+    get_updates INTEGER AS Boolean NOT NULL DEFAULT 1,
+    UNIQUE(merge_id, entry_id),
+    FOREIGN KEY(merge_id) REFERENCES novels (_id) ON DELETE CASCADE,
+    FOREIGN KEY(entry_id) REFERENCES novels (_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS merged_novel_references_merge_id_index ON merged_novel_references(merge_id);
+CREATE INDEX IF NOT EXISTS merged_novel_references_entry_id_index ON merged_novel_references(entry_id);
+
+insert:
+INSERT OR REPLACE INTO merged_novel_references(merge_id, entry_id, source_id, entry_url, entry_title, priority, get_updates)
+VALUES (:mergeId, :entryId, :sourceId, :entryUrl, :entryTitle, :priority, :getUpdates);
+
+getByMergeId:
+SELECT *
+FROM merged_novel_references
+WHERE merge_id = :mergeId
+ORDER BY priority ASC, _id ASC;
+
+subscribeByMergeId:
+SELECT *
+FROM merged_novel_references
+WHERE merge_id = :mergeId
+ORDER BY priority ASC, _id ASC;
+
+deleteById:
+DELETE FROM merged_novel_references
+WHERE _id = :id;
+
+deleteByMergeAndEntryId:
+DELETE FROM merged_novel_references
+WHERE merge_id = :mergeId AND entry_id = :entryId;

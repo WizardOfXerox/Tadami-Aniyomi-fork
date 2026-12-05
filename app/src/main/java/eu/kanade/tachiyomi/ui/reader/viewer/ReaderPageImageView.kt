@@ -399,6 +399,32 @@ open class ReaderPageImageView @JvmOverloads constructor(
         return (pageView as? SubsamplingScaleImageView)?.retryFailedTiles() == true
     }
 
+    private var restingScale: Float? = null
+
+    val isZoomedIn: Boolean
+        get() = (pageView as? SubsamplingScaleImageView)?.let {
+            it.scale > (restingScale ?: it.minScale) * 1.01f
+        } ?: false
+
+    fun toggleDoubleTapZoom(viewX: Float, viewY: Float) {
+        val view = pageView as? SubsamplingScaleImageView ?: return
+        if (!view.isReady || view.sWidth <= 0 || view.sHeight <= 0) return
+
+        val zoomedIn = view.scale > view.minScale * 1.0001f
+        val targetScale = if (zoomedIn) view.minScale else view.maxScale.coerceAtMost(view.minScale * 2f)
+        val target = if (zoomedIn) {
+            view.center ?: return
+        } else {
+            view.viewToSourceCoord(viewX, viewY) ?: return
+        }
+
+        view.animateScaleAndCenter(targetScale, target)
+            ?.withDuration((config?.zoomDuration ?: 500).getSystemScaledDuration().toLong())
+            ?.withEasing(EASE_IN_OUT_QUAD)
+            ?.withInterruptible(true)
+            ?.start()
+    }
+
     /**
      * Check if the image can be panned to the left
      */
@@ -544,6 +570,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
         } else {
             baseScale
         }
+        restingScale = initialScale
 
         when (config?.zoomStartPosition) {
             ZoomStartPosition.LEFT -> setScaleAndCenter(initialScale, PointF(0F, 0F))

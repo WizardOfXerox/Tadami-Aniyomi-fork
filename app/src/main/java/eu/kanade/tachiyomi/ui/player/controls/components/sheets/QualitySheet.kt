@@ -129,6 +129,10 @@ fun QualitySheet(
     onDismissRequest: () -> Unit,
     dismissSheet: Boolean,
     modifier: Modifier = Modifier,
+    isOnlineEpisode: Boolean = false,
+    isSniffingStreams: Boolean = false,
+    onSniffStreams: () -> Unit = {},
+    streamHudText: String? = null,
 ) {
     PlayerSheet(
         onDismissRequest = {
@@ -138,15 +142,69 @@ fun QualitySheet(
         modifier = modifier,
     ) {
         Column {
-            Text(
-                text = stringResource(AYMR.strings.player_sheets_qualities_title),
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.padding(
-                    top = MaterialTheme.padding.medium,
-                    start = MaterialTheme.padding.medium,
-                    bottom = MaterialTheme.padding.extraSmall,
-                ),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        top = MaterialTheme.padding.medium,
+                        start = MaterialTheme.padding.medium,
+                        end = MaterialTheme.padding.medium,
+                        bottom = MaterialTheme.padding.extraSmall,
+                    ),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(AYMR.strings.player_sheets_qualities_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                if (isOnlineEpisode) {
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onSniffStreams,
+                        enabled = !isSniffingStreams,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    ) {
+                        if (isSniffingStreams) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(modifier = Modifier.size(6.dp))
+                        }
+                        Text(
+                            text = if (isSniffingStreams) {
+                                stringResource(AYMR.strings.player_media_sniffer_scanning)
+                            } else {
+                                stringResource(AYMR.strings.player_stream_retry_action)
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            if (!streamHudText.isNullOrBlank()) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = MaterialTheme.padding.medium,
+                            vertical = MaterialTheme.padding.extraSmall,
+                        ),
+                ) {
+                    Text(
+                        text = streamHudText,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
 
             AnimatedVisibility(
                 visible = isLoadingHosters,

@@ -581,6 +581,10 @@ class DomainModule : InjektModule {
         addFactory { SetMangaCategories(get()) }
         addFactory { GetExcludedScanlators(get()) }
         addFactory { SetExcludedScanlators(get()) }
+        addSingletonFactory { eu.kanade.domain.entries.merged.MangaMergedRepository(get()) }
+        addSingletonFactory { eu.kanade.domain.entries.merged.AnimeMergedRepository(get()) }
+        addSingletonFactory { eu.kanade.domain.entries.merged.NovelMergedRepository(get()) }
+        addFactory { eu.kanade.domain.entries.merged.MergedEntryCoordinator() }
 
         addSingletonFactory<NovelRepository> { NovelRepositoryImpl(get(), get()) }
         addFactory { GetNovel(get()) }

@@ -339,6 +339,14 @@ private fun ColumnScope.DisplayPage(
         pref = libraryPreferences.languageBadge(),
     )
     AuroraCheckboxItem(
+        label = stringResource(AYMR.strings.pref_tracker_score_badges),
+        pref = libraryPreferences.trackerScoreBadge(),
+    )
+    AuroraCheckboxItem(
+        label = stringResource(AYMR.strings.pref_panorama_cover_mode),
+        pref = libraryPreferences.panoramaCoverMode(),
+    )
+    AuroraCheckboxItem(
         label = stringResource(AYMR.strings.action_display_show_continue_reading_button),
         pref = libraryPreferences.showContinueViewingButton(),
     )
@@ -389,5 +397,6 @@ internal fun novelLibraryDisplayModes(): List<Pair<StringResource, LibraryDispla
         MR.strings.action_display_comfortable_grid to LibraryDisplayMode.ComfortableGrid,
         MR.strings.action_display_cover_only_grid to LibraryDisplayMode.CoverOnlyGrid,
         MR.strings.action_display_list to LibraryDisplayMode.List,
+        AYMR.strings.action_display_staggered_grid to LibraryDisplayMode.StaggeredGrid,
     )
 }

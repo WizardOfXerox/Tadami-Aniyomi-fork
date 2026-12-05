@@ -14,6 +14,36 @@ class SyncPreferences(
     companion object {
         const val SYNC_SERVICE_NONE = 0
         const val SYNC_SERVICE_GOOGLE_DRIVE = 1
+        const val SYNC_SERVICE_WEBDAV = 2
+    }
+
+    fun webDavServerUrl(): Preference<String> = preferenceStore.getString(
+        key = Preference.privateKey("webdav_server_url"),
+        defaultValue = "",
+    )
+
+    fun webDavRemotePath(): Preference<String> = preferenceStore.getString(
+        key = Preference.appStateKey("webdav_remote_path"),
+        defaultValue = "/Tadami",
+    )
+
+    fun webDavUsername(): Preference<String> = preferenceStore.getString(
+        key = Preference.privateKey("webdav_username"),
+        defaultValue = "",
+    )
+
+    fun webDavPassword(): Preference<String> = preferenceStore.getString(
+        key = Preference.privateKey("webdav_password"),
+        defaultValue = "",
+    )
+
+    fun isWebDavConfigured(): Boolean = webDavServerUrl().get().isNotBlank()
+
+    fun clearWebDavConfig() {
+        webDavServerUrl().set("")
+        webDavRemotePath().set("/Tadami")
+        webDavUsername().set("")
+        webDavPassword().set("")
     }
 
     /**

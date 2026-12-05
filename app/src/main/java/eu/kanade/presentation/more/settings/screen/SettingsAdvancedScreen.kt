@@ -56,10 +56,12 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.extension.anime.interactor.TrustAnimeExtension
 import eu.kanade.domain.extension.manga.interactor.TrustMangaExtension
-import eu.kanade.domain.source.model.IncognitoPolicy
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.source.service.SourcePreferences.DataSaver
+import eu.kanade.domain.tutorial.TutorialPreferences
+import eu.kanade.domain.tutorial.model.TutorialMode
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.presentation.tutorial.CoachTipRegistry
 import eu.kanade.presentation.components.AuroraFrostCancel
 import eu.kanade.presentation.components.AuroraFrostConfirm
 import eu.kanade.presentation.components.AuroraFrostDialog
@@ -125,7 +127,6 @@ import tachiyomi.domain.entries.manga.interactor.ResetMangaViewerFlags
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.util.HapticFeedbackMode
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -148,6 +149,7 @@ object SettingsAdvancedScreen : SearchableSettings {
         val sourcePreferences = remember { Injekt.get<SourcePreferences>() }
         val networkPreferences = remember { Injekt.get<NetworkPreferences>() }
         val uiPreferences = remember { Injekt.get<UiPreferences>() }
+        val tutorialPreferences = remember { Injekt.get<TutorialPreferences>() }
 
         val meltdownStage by uiPreferences.meltdownStage().collectAsState()
 
@@ -188,46 +190,7 @@ object SettingsAdvancedScreen : SearchableSettings {
                 },
             ),
             getBackgroundActivityGroup(),
-            Preference.PreferenceGroup(
-                title = stringResource(MR.strings.pref_incognito_policy_section),
-                preferenceItems = persistentListOf(
-                    Preference.PreferenceItem.TextPreference(
-                        title = "",
-                        subtitle = stringResource(MR.strings.pref_incognito_policy_summary),
-                    ),
-                    Preference.PreferenceItem.ListPreference(
-                        preference = sourcePreferences.incognitoPolicy(),
-                        entries = persistentMapOf(
-                            IncognitoPolicy.MANUAL_ONLY to stringResource(MR.strings.pref_incognito_policy_manual_only),
-                            IncognitoPolicy.NSFW_AUTO to stringResource(MR.strings.pref_incognito_policy_nsfw_auto),
-                        ),
-                        title = stringResource(MR.strings.pref_incognito_policy),
-                        subtitleProvider = { value, _ ->
-                            when (value) {
-                                IncognitoPolicy.MANUAL_ONLY -> stringResource(
-                                    MR.strings.pref_incognito_policy_manual_only_summary,
-                                )
-                                IncognitoPolicy.NSFW_AUTO -> stringResource(
-                                    MR.strings.pref_incognito_policy_nsfw_auto_summary,
-                                )
-                            }
-                        },
-                    ),
-                ),
-            ),
-            Preference.PreferenceGroup(
-                title = stringResource(MR.strings.label_haptic_feedback),
-                preferenceItems = persistentListOf(
-                    Preference.PreferenceItem.ListPreference(
-                        preference = uiPreferences.hapticFeedbackMode(),
-                        entries = HapticFeedbackMode.entries
-                            .associateWith { stringResource(it.titleRes) }
-                            .toImmutableMap(),
-                        title = stringResource(MR.strings.pref_haptic_feedback),
-                        subtitle = stringResource(MR.strings.pref_haptic_feedback_summary),
-                    ),
-                ),
-            ),
+            getTutorialGroup(tutorialPreferences = tutorialPreferences),
             getDataGroup(),
             getNetworkGroup(networkPreferences = networkPreferences),
             getLibraryGroup(),
@@ -864,6 +827,42 @@ object SettingsAdvancedScreen : SearchableSettings {
         )
     }
     // SY <--
+
+    @Composable
+    private fun getTutorialGroup(
+        tutorialPreferences: TutorialPreferences,
+    ): Preference.PreferenceGroup {
+        return Preference.PreferenceGroup(
+            title = stringResource(MR.strings.pref_tutorial_category),
+            preferenceItems = persistentListOf(
+                Preference.PreferenceItem.ListPreference(
+                    preference = tutorialPreferences.tutorialMode(),
+                    entries = persistentMapOf(
+                        TutorialMode.GUIDED to stringResource(MR.strings.onboarding_experience_beginner),
+                        TutorialMode.OFF to stringResource(MR.strings.onboarding_experience_expert),
+                    ),
+                    title = stringResource(MR.strings.pref_tutorial_mode),
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(MR.strings.pref_tutorial_restart_tour),
+                    onClick = {
+                        tutorialPreferences.tourCompleted().set(false)
+                        val tourIds = CoachTipRegistry.tour.map { it.id }.toSet()
+                        tutorialPreferences.shownTips().set(
+                            tutorialPreferences.shownTips().get() - tourIds,
+                        )
+                    },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(MR.strings.pref_tutorial_reset_tips),
+                    onClick = {
+                        tutorialPreferences.shownTips().set(emptySet())
+                        tutorialPreferences.tourCompleted().set(false)
+                    },
+                ),
+            ),
+        )
+    }
 
     @Composable
     private fun GlitchRiftWidget(onTap: () -> Unit) {

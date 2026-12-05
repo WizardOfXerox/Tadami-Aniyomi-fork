@@ -804,6 +804,20 @@ private fun AuroraDisplayModePreview(mode: LibraryDisplayMode, tint: Color) {
                 Box(Modifier.width(18.dp).height(20.dp).background(tint, cellShape))
                 Box(Modifier.width(18.dp).height(20.dp).background(tint, cellShape))
             }
+            LibraryDisplayMode.StaggeredGrid -> Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Box(Modifier.width(12.dp).height(13.dp).background(tint, cellShape))
+                    Box(Modifier.width(12.dp).height(6.dp).background(tint, cellShape))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Box(Modifier.width(12.dp).height(8.dp).background(tint, cellShape))
+                    Box(Modifier.width(12.dp).height(11.dp).background(tint, cellShape))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Box(Modifier.width(12.dp).height(15.dp).background(tint, cellShape))
+                    Box(Modifier.width(12.dp).height(4.dp).background(tint, cellShape))
+                }
+            }
             else -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.width(40.dp).height(4.dp).background(tint, cellShape))
                 Box(Modifier.width(40.dp).height(4.dp).background(tint, cellShape))

@@ -39,8 +39,14 @@ class FeatureBasedRule(
             "stats_viewer" -> {
                 event.feature == AchievementEvent.Feature.STATS
             }
-            "theme_changer" -> {
+            "theme_changer", "theme_collector_pro" -> {
                 event.feature == AchievementEvent.Feature.THEME_CHANGE
+            }
+            "treasury_stylist", "treasury_architect", "treasury_connoisseur" -> {
+                event.feature == AchievementEvent.Feature.TREASURY_CUSTOMIZE
+            }
+            "profile_showcase_star" -> {
+                event.feature == AchievementEvent.Feature.PROFILE_EXPORT
             }
             "persistent_clicker" -> {
                 event.feature == AchievementEvent.Feature.LOGO_CLICK
@@ -85,8 +91,14 @@ class FeatureBasedRule(
             "stats_viewer" -> {
                 context.getFeatureCount(AchievementEvent.Feature.STATS)
             }
-            "theme_changer" -> {
+            "theme_changer", "theme_collector_pro" -> {
                 context.getFeatureCount(AchievementEvent.Feature.THEME_CHANGE)
+            }
+            "treasury_stylist", "treasury_architect", "treasury_connoisseur" -> {
+                context.getFeatureCount(AchievementEvent.Feature.TREASURY_CUSTOMIZE)
+            }
+            "profile_showcase_star" -> {
+                context.getFeatureCount(AchievementEvent.Feature.PROFILE_EXPORT)
             }
             "persistent_clicker" -> {
                 context.getFeatureCount(AchievementEvent.Feature.LOGO_CLICK)

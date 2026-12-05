@@ -1,7 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.autoscroll
 
 import android.os.SystemClock
-import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,19 +16,14 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import tachiyomi.core.common.util.system.logcat
 
-/**
- * Auto-scroll manager for [PagerViewer] that advances pages at regular intervals based on
- * the configured speed using a coroutine loop.
- *
- * Unlike [android.os.CountDownTimer] (which triggers `onTick` immediately at `t = 0`), this
- * implementation always waits for the full page delay before advancing, waits for the current
- * page to finish loading before turning it, and notifies [onReachedEnd] when there are no more
- * pages or chapters ahead.
- *
- * @property viewer The [PagerViewer] instance to control.
- */
+interface AutoScrollTarget {
+    fun moveToNext()
+    fun isAtAutoScrollEnd(): Boolean
+    fun isCurrentPageReady(): Boolean
+}
+
 class PagerAutoScrollManager(
-    private val viewer: PagerViewer,
+    private val viewer: AutoScrollTarget,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val clockMs: () -> Long = SystemClock::elapsedRealtime,
 ) : AutoScrollManager {

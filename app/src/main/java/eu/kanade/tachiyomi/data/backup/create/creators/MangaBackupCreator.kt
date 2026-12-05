@@ -28,7 +28,23 @@ class MangaBackupCreator(
             .filter { it.manga_id in scopeIds }
             .groupBy({ it.manga_id }, { it.scanlator })
 
-        val chaptersByManga = if (!options.chapters) {
+        val historyByManga = if (!options.history) {
+            emptyMap()
+        } else {
+            handler.awaitList { db -> db.historyQueries.getAllHistoryWithChapter() }
+                .filter {
+                    it.manga_id in scopeIds && ((it.last_read?.time ?: 0L) > 0L || it.time_read > 0L)
+                }
+                .groupBy { it.manga_id }
+        }
+
+        val historyUrlsByManga = if (options.chapters || !options.history || historyByManga.isEmpty()) {
+            emptyMap()
+        } else {
+            historyByManga.mapValues { (_, rows) -> rows.mapTo(hashSetOf()) { it.url } }
+        }
+
+        val chaptersByManga = if (!options.chapters && historyUrlsByManga.isEmpty()) {
             emptyMap()
         } else {
             // Single-pass grouping: filter().groupBy() would allocate an intermediate list
@@ -37,7 +53,10 @@ class MangaBackupCreator(
             handler.awaitList { db ->
                 db.chaptersQueries.getAllChaptersForBackup(backupChapterWithMangaIdMapper)
             }.forEach { (mangaId, chapter) ->
-                if (mangaId in scopeIds) {
+                if (mangaId !in scopeIds) return@forEach
+                val includeChapter = options.chapters ||
+                    historyUrlsByManga[mangaId]?.contains(chapter.url) == true
+                if (includeChapter) {
                     grouped.getOrPut(mangaId) { ArrayList() }.add(chapter)
                 }
             }
@@ -60,14 +79,6 @@ class MangaBackupCreator(
             }
                 .filter { it.first in scopeIds }
                 .groupBy({ it.first }, { it.second })
-        }
-
-        val historyByManga = if (!options.history) {
-            emptyMap()
-        } else {
-            handler.awaitList { db -> db.historyQueries.getAllHistoryWithChapter() }
-                .filter { it.manga_id in scopeIds }
-                .groupBy { it.manga_id }
         }
 
         return mangas.map { manga ->

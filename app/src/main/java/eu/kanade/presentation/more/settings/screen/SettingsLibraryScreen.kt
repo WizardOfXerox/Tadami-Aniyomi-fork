@@ -23,6 +23,7 @@ import eu.kanade.presentation.more.settings.PreferenceItem
 import eu.kanade.presentation.more.settings.customUpdateIntervalSubtitle
 import eu.kanade.presentation.more.settings.widget.CustomUpdateIntervalDialog
 import eu.kanade.presentation.more.settings.widget.TriStateListDialog
+import eu.kanade.tachiyomi.animesource.AnimeFeedSource
 import eu.kanade.tachiyomi.data.library.anime.AnimeLibraryUpdateJob
 import eu.kanade.tachiyomi.data.library.manga.MangaLibraryUpdateJob
 import eu.kanade.tachiyomi.data.library.novel.NovelLibraryUpdateJob
@@ -39,6 +40,7 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.category.novel.interactor.GetNovelCategories
 import tachiyomi.domain.category.novel.model.NovelCategory
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.source.anime.service.AnimeSourceManager
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.DEVICE_CHARGING
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.DEVICE_NETWORK_NOT_METERED
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.DEVICE_ONLY_ON_WIFI
@@ -684,6 +686,12 @@ object SettingsLibraryScreen : SearchableSettings {
         val showFullNumberOfItems by fullNumberOfItemsPref.collectAsStateWithLifecycle()
         val titleMaxLinesPref = libraryPreferences.titleMaxLines()
         val titleMaxLines by titleMaxLinesPref.collectAsStateWithLifecycle()
+        val animeSourceManager = remember { Injekt.get<AnimeSourceManager>() }
+        val animeSources by animeSourceManager.sources.collectAsStateWithLifecycle(initialValue = emptyList())
+        val hasReelsSources = remember(animeSources) {
+            animeSources.any { it is AnimeFeedSource }
+        }
+        val showReelsVideoFeed by uiPreferences.showReelsVideoFeed().collectAsStateWithLifecycle()
         val preferenceItems = buildList {
             add(
                 Preference.PreferenceItem.ListPreference(
@@ -712,6 +720,24 @@ object SettingsLibraryScreen : SearchableSettings {
                     ),
                 ),
             )
+            if (hasReelsSources) {
+                add(
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = uiPreferences.showReelsVideoFeed(),
+                        title = stringResource(MR.strings.pref_enable_reels_video_feed),
+                        subtitle = stringResource(MR.strings.pref_enable_reels_video_feed_summary),
+                    ),
+                )
+                if (showReelsVideoFeed) {
+                    add(
+                        Preference.PreferenceItem.SwitchPreference(
+                            preference = uiPreferences.showReelsInLibrary(),
+                            title = stringResource(MR.strings.pref_show_reels_in_library),
+                            subtitle = stringResource(MR.strings.pref_show_reels_in_library_summary),
+                        ),
+                    )
+                }
+            }
             add(
                 Preference.PreferenceItem.SwitchPreference(
                     preference = fullNumberOfItemsPref,

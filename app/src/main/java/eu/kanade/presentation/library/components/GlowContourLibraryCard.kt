@@ -774,43 +774,46 @@ private fun GlowContourLibraryCard(
     // card) was maxWidth for the overlay spec; in grid mode the resolver takes the tier from
     // gridColumns and never consults cardWidthDp - so there we use a plain Box and skip the
     // subcomposition entirely.
+    val outerCornerRadius = 14.dp
+    val outerCardShape = remember { androidx.compose.foundation.shape.RoundedCornerShape(14.dp) }
     val surfaceModifier = modifier
         .fillMaxWidth()
         .padding(4.dp)
         .drawWithCache {
-            val zones = cachedGlowContourZonedPaths(size)
-            val auraGlowAlpha = if (performanceMode) 0.14f else 0.28f
-            val auraGlowStrokeWidth = if (performanceMode) 2.5.dp.toPx() else 4.dp.toPx()
-            // H6: strokes are cache-stable - constructing them inside onDrawWithContent
-            // allocated per frame (the void-red aura invalidates the draw every frame).
+            val cornerRadiusPx = outerCornerRadius.toPx()
+            val cardCorner = androidx.compose.ui.geometry.CornerRadius(cornerRadiusPx, cornerRadiusPx)
+            val auraGlowAlpha = if (performanceMode) 0.28f else 0.36f
+            val auraGlowStrokeWidth = if (performanceMode) 3.dp.toPx() else 4.dp.toPx()
             val auraGlowStroke = Stroke(width = auraGlowStrokeWidth)
-            val coreStroke = Stroke(width = 1.5.dp.toPx())
+            val coreStroke = Stroke(width = 1.6.dp.toPx())
             val selectedStroke = Stroke(width = 2.2.dp.toPx())
-            val shellBoundsLeft = zones.shellPath.getBounds().left
             val selectedStrokeBrush = Brush.horizontalGradient(
                 colors = listOf(
                     colors.accent.copy(alpha = 0.92f),
                     colors.progressCyan.copy(alpha = 0.88f),
                 ),
-                startX = shellBoundsLeft,
+                startX = 0f,
                 endX = size.width,
             )
-            // H5: was built inside onDrawWithContent (per frame, including a getBounds
-            // call) while its selected-stroke sibling was already hoisted here.
             val auraStrokeBrush = auraColors?.let { auraPalette ->
                 Brush.horizontalGradient(
                     colors = auraPalette,
-                    startX = shellBoundsLeft,
+                    startX = 0f,
                     endX = size.width,
                 )
             }
+            val subtleFrameColor = if (colors.isDark) {
+                colors.divider.copy(alpha = 0.42f)
+            } else {
+                colors.divider.copy(alpha = 0.55f)
+            }
+            val subtleFrameStroke = Stroke(width = 1.dp.toPx())
 
             onDrawWithContent {
                 drawContent()
 
                 if (auraStrokeBrush != null) {
                     val (isBurst, intensity, flicker) = burstState.value
-                    // H6: timeState was read (and a Random allocated) twice per frame.
                     val burstFrame = (timeState.value * 100f).toInt()
                     val flickerAlpha = if (isVoidRedAura) {
                         auraGlowAlpha * flicker
@@ -824,42 +827,39 @@ private fun GlowContourLibraryCard(
                         val dxCrimson = (2f + rng.nextFloat() * 2f).dp.toPx() * intensity
                         val dy = (rng.nextFloat() * 1.5f - 0.75f).dp.toPx() * intensity
 
-                        // Left chromatic aberration copy (Red)
                         drawContext.canvas.save()
                         drawContext.canvas.translate(dxRed, dy)
-                        drawPath(
-                            path = zones.shellPath,
+                        drawRoundRect(
                             brush = VOID_RED_CHROMATIC_RED_BRUSH,
-                            alpha = flickerAlpha * 0.5f,
+                            cornerRadius = cardCorner,
+                            alpha = (flickerAlpha * 0.65f).coerceAtMost(0.85f),
                             style = auraGlowStroke,
                         )
-                        drawPath(
-                            path = zones.shellPath,
+                        drawRoundRect(
                             brush = VOID_RED_CHROMATIC_RED_BRUSH,
-                            alpha = 0.45f,
+                            cornerRadius = cardCorner,
+                            alpha = 0.72f * flicker,
                             style = coreStroke,
                         )
                         drawContext.canvas.restore()
 
-                        // Right chromatic aberration copy (Crimson)
                         drawContext.canvas.save()
                         drawContext.canvas.translate(dxCrimson, -dy)
-                        drawPath(
-                            path = zones.shellPath,
+                        drawRoundRect(
                             brush = VOID_RED_CHROMATIC_CRIMSON_BRUSH,
-                            alpha = flickerAlpha * 0.5f,
+                            cornerRadius = cardCorner,
+                            alpha = (flickerAlpha * 0.65f).coerceAtMost(0.85f),
                             style = auraGlowStroke,
                         )
-                        drawPath(
-                            path = zones.shellPath,
+                        drawRoundRect(
                             brush = VOID_RED_CHROMATIC_CRIMSON_BRUSH,
-                            alpha = 0.45f,
+                            cornerRadius = cardCorner,
+                            alpha = 0.72f * flicker,
                             style = coreStroke,
                         )
                         drawContext.canvas.restore()
                     }
 
-                    // Main outline copy (always drawn, but with horizontal offset during burst)
                     if (isVoidRedAura && isBurst) {
                         val rng = kotlin.random.Random(burstFrame.toLong() + 555L)
                         val dx = (rng.nextFloat() * 1.5f - 0.75f).dp.toPx() * intensity
@@ -868,17 +868,15 @@ private fun GlowContourLibraryCard(
                         drawContext.canvas.translate(dx, dy)
                     }
 
-                    // Diffused glow pass
-                    drawPath(
-                        path = zones.shellPath,
+                    drawRoundRect(
                         brush = auraStrokeBrush,
+                        cornerRadius = cardCorner,
                         alpha = flickerAlpha,
                         style = auraGlowStroke,
                     )
-                    // Core outline pass
-                    drawPath(
-                        path = zones.shellPath,
+                    drawRoundRect(
                         brush = auraStrokeBrush,
+                        cornerRadius = cardCorner,
                         alpha = 0.85f,
                         style = coreStroke,
                     )
@@ -886,19 +884,25 @@ private fun GlowContourLibraryCard(
                     if (isVoidRedAura && isBurst) {
                         drawContext.canvas.restore()
                     }
+                } else {
+                    drawRoundRect(
+                        color = subtleFrameColor,
+                        cornerRadius = cardCorner,
+                        style = subtleFrameStroke,
+                    )
                 }
 
                 if (isSelected) {
-                    drawPath(
-                        path = zones.shellPath,
+                    drawRoundRect(
                         brush = selectedStrokeBrush,
+                        cornerRadius = cardCorner,
                         alpha = 0.95f,
                         style = selectedStroke,
                     )
                 }
             }
         }
-        .clip(GlowContourCardShape)
+        .clip(outerCardShape)
         .then(
             if (posterSurfaceSpec.clipBackgroundToShape) {
                 Modifier.background(
@@ -911,7 +915,6 @@ private fun GlowContourLibraryCard(
     val cardBody: @Composable androidx.compose.foundation.layout.BoxScope.(
         androidx.compose.ui.unit.Dp?,
     ) -> Unit = { maxWidthOrNull ->
-        // H7 (partial→full): memoized overlay spec; cardWidthDp only matters in list mode.
         val cardMaxWidth = maxWidthOrNull
         val overlaySpec = remember(gridColumns, cardMaxWidth) {
             resolveAuroraCardOverlaySpec(
@@ -921,16 +924,7 @@ private fun GlowContourLibraryCard(
         }
 
         Box(
-            modifier = Modifier
-                .matchParentSize()
-                .drawWithCache {
-                    val posterClipPath = cachedGlowContourZonedPaths(size).posterPath
-                    onDrawWithContent {
-                        clipPath(posterClipPath) {
-                            this@onDrawWithContent.drawContent()
-                        }
-                    }
-                },
+            modifier = Modifier.matchParentSize(),
         ) {
             if (customCover != null) {
                 customCover()
@@ -950,22 +944,8 @@ private fun GlowContourLibraryCard(
                     fallback = placeholderPainter,
                 )
             }
-        }
 
-        if (textSpec?.showTextOverlay == true && title != null) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .drawWithCache {
-                        val zones = cachedGlowContourZonedPaths(size)
-                        val posterClipPath = zones.posterPath
-                        onDrawWithContent {
-                            clipPath(posterClipPath) {
-                                this@onDrawWithContent.drawContent()
-                            }
-                        }
-                    },
-            ) {
+            if (textSpec?.showTextOverlay == true && title != null) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -994,10 +974,6 @@ private fun GlowContourLibraryCard(
                         fontFamily = coverTitleFontFamily,
                         lineBreak = LineBreak.Heading,
                         hyphens = Hyphens.None,
-                        shadow = androidx.compose.ui.graphics.Shadow(
-                            color = Color.Black,
-                            blurRadius = 4f,
-                        ),
                     ),
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -1012,38 +988,27 @@ private fun GlowContourLibraryCard(
             modifier = Modifier
                 .matchParentSize()
                 .drawWithCache {
-                    val zones = cachedGlowContourZonedPaths(size)
-                    val accentBounds = zones.accentPath.getBounds()
-                    val progressBounds = zones.progressPath.getBounds()
                     val dividerSpec = DEFAULT_GLOW_CONTOUR_DIVIDER_RENDER_SPEC
                     val hasActionPocket = footerContent == GlowContourFooterContent.ContinueAction
                     val bottomMaskSpec = resolveGlowContourBottomMaskRenderSpec(
                         isDark = colors.isDark,
                         hasActionPocket = hasActionPocket,
                     )
+                    val accentTopY = size.height * 0.82f
                     val accentGlassBrush = Brush.verticalGradient(
                         colors = listOf(
                             colors.surface.copy(alpha = bottomMaskSpec.accentTopAlpha),
                             colors.glass.copy(alpha = bottomMaskSpec.accentMidAlpha),
                             colors.surface.copy(alpha = bottomMaskSpec.accentBottomAlpha),
                         ),
-                        startY = accentBounds.top,
-                        endY = accentBounds.bottom,
-                    )
-                    val progressGlassBrush = Brush.verticalGradient(
-                        colors = listOf(
-                            colors.surface.copy(alpha = bottomMaskSpec.pocketTopAlpha),
-                            colors.glass.copy(alpha = bottomMaskSpec.pocketMidAlpha),
-                            colors.surface.copy(alpha = bottomMaskSpec.pocketBottomAlpha),
-                        ),
-                        startY = progressBounds.top,
-                        endY = progressBounds.bottom,
+                        startY = accentTopY,
+                        endY = size.height,
                     )
                     val dividerGlowBrush = if (auraColors != null) {
                         Brush.horizontalGradient(
                             colors = auraColors,
-                            startX = accentBounds.left,
-                            endX = accentBounds.right,
+                            startX = 0f,
+                            endX = size.width,
                         )
                     } else {
                         Brush.horizontalGradient(
@@ -1052,77 +1017,12 @@ private fun GlowContourLibraryCard(
                                 colors.glowEffect.copy(alpha = 1f),
                                 colors.progressCyan.copy(alpha = 0.92f),
                             ),
-                            startX = accentBounds.left,
-                            endX = accentBounds.right,
+                            startX = 0f,
+                            endX = size.width,
                         )
                     }
-                    val dividerGlowStrokeWidths = dividerSpec.glowStrokeWidths.map { it.toPx() }
-                    val dividerClipBottom = if (dividerSpec.clipBottomToProgressTop) {
-                        progressBounds.top + 1.dp.toPx()
-                    } else {
-                        size.height
-                    }
-                    val progressPocketBrush = Brush.radialGradient(
-                        colors = listOf(
-                            colors.progressCyan.copy(alpha = bottomMaskSpec.pocketBloomAlpha),
-                            Color.Transparent,
-                        ),
-                        center = Offset(
-                            x = progressBounds.left + progressBounds.width * 0.7f,
-                            y = progressBounds.top + progressBounds.height * 0.35f,
-                        ),
-                        radius = progressBounds.width * 0.9f,
-                    )
-
-                    onDrawBehind {
-                        drawPath(
-                            path = zones.accentPath,
-                            brush = accentGlassBrush,
-                        )
-                        if (hasActionPocket) {
-                            drawPath(
-                                path = zones.progressPath,
-                                brush = progressGlassBrush,
-                            )
-                            drawPath(
-                                path = zones.progressPath,
-                                brush = progressPocketBrush,
-                            )
-                        }
-                        clipRect(bottom = dividerClipBottom) {
-                            dividerGlowStrokeWidths.forEachIndexed { index, strokeWidth ->
-                                drawPath(
-                                    path = zones.accentBasePath,
-                                    brush = dividerGlowBrush,
-                                    alpha = dividerSpec.glowAlphaBase / (index + 1),
-                                    style = Stroke(width = strokeWidth),
-                                )
-                            }
-                            drawPath(
-                                path = zones.accentBasePath,
-                                brush = dividerGlowBrush,
-                                alpha = dividerSpec.coreAlpha,
-                                style = Stroke(width = dividerSpec.coreStrokeWidth.toPx()),
-                            )
-                        }
-                        if (dividerSpec.showBottomFrameGlow) {
-                            clipRect(top = size.height * 0.52f) {
-                                drawPath(
-                                    path = zones.shellPath,
-                                    brush = dividerGlowBrush,
-                                    alpha = 0.14f,
-                                    style = Stroke(width = 2.4.dp.toPx()),
-                                )
-                            }
-                        }
-                    }
-                },
-        )
-
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .drawWithCache {
+                    val dividerCoreStrokeWidth = dividerSpec.coreStrokeWidth.toPx()
+                    val dividerY = size.height - 1.dp.toPx()
                     val carryGlowBrush = Brush.verticalGradient(
                         colorStops = arrayOf(
                             0f to Color.Transparent,
@@ -1132,8 +1032,21 @@ private fun GlowContourLibraryCard(
                         startY = 0f,
                         endY = size.height,
                     )
+
                     onDrawBehind {
+                        drawRect(
+                            brush = accentGlassBrush,
+                            topLeft = Offset(0f, accentTopY),
+                            size = Size(size.width, size.height - accentTopY),
+                        )
                         drawRect(brush = carryGlowBrush)
+                        drawLine(
+                            brush = dividerGlowBrush,
+                            start = Offset(0f, dividerY),
+                            end = Offset(size.width, dividerY),
+                            strokeWidth = dividerCoreStrokeWidth,
+                            alpha = dividerSpec.coreAlpha,
+                        )
                     }
                 },
         )
@@ -1164,18 +1077,6 @@ private fun GlowContourLibraryCard(
                         modifier = Modifier
                             .fillMaxWidth(fillFraction)
                             .height(progressSpec.lineHeight)
-                            .then(
-                                if (progressState.showGlow) {
-                                    Modifier.shadow(
-                                        elevation = progressSpec.glowElevation,
-                                        shape = progressShape,
-                                        ambientColor = colors.progressCyan.copy(alpha = progressSpec.glowAlpha),
-                                        spotColor = colors.progressCyan.copy(alpha = progressSpec.glowAlpha),
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            )
                             .clip(progressShape)
                             .background(
                                 Brush.horizontalGradient(
@@ -1216,12 +1117,6 @@ private fun GlowContourLibraryCard(
                         .align(Alignment.BottomEnd)
                         .padding(bottom = 1.dp)
                         .requiredSize(overlaySpec.buttonSizeDp)
-                        .shadow(
-                            elevation = buttonSpec.glowElevation,
-                            shape = CircleShape,
-                            ambientColor = colors.accent.copy(alpha = buttonSpec.glowAlpha),
-                            spotColor = colors.accent.copy(alpha = buttonSpec.glowAlpha),
-                        )
                         .clip(CircleShape)
                         .background(
                             Brush.linearGradient(
@@ -1417,12 +1312,6 @@ private fun GlowContourStatusJewel(
                 .align(Alignment.BottomEnd)
                 .padding(bottom = 1.dp)
                 .requiredSize(overlaySpec.buttonSizeDp)
-                .shadow(
-                    elevation = buttonSpec.glowElevation,
-                    shape = CircleShape,
-                    ambientColor = colors.accent.copy(alpha = buttonSpec.glowAlpha * alphaMultiplier),
-                    spotColor = colors.accent.copy(alpha = buttonSpec.glowAlpha * alphaMultiplier),
-                )
                 .clip(CircleShape)
                 .background(Brush.linearGradient(colors = jewelBgColors))
                 .border(

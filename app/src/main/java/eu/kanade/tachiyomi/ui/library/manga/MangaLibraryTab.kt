@@ -378,6 +378,7 @@ data object MangaLibraryTab : Tab {
                 )
             }
             is MangaLibraryScreenModel.Dialog.ChangeCategory -> {
+                val createCategory = eu.kanade.presentation.category.components.rememberMangaCategoryCreator()
                 ChangeCategoryDialog(
                     initialSelection = dialog.initialSelection,
                     onDismissRequest = onDismissRequest,
@@ -390,6 +391,7 @@ data object MangaLibraryTab : Tab {
                         screenModel.clearSelection()
                         screenModel.setMangaCategories(dialog.manga, include, exclude)
                     },
+                    onCreateCategory = createCategory,
                 )
             }
             is MangaLibraryScreenModel.Dialog.DeleteManga -> {

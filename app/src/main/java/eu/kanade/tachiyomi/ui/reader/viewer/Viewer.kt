@@ -57,4 +57,8 @@ interface Viewer {
      * return true if the event was handled, false otherwise.
      */
     fun handleGenericMotionEvent(event: MotionEvent): Boolean
+
+    val isPagerViewer: Boolean get() = false
+
+    val isRtl: Boolean get() = false
 }

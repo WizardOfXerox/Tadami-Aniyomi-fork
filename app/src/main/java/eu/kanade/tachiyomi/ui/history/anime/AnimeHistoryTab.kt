@@ -116,6 +116,7 @@ fun Screen.animeHistoryTab(
                     )
                 }
                 is AnimeHistoryScreenModel.Dialog.ChangeCategory -> {
+                    val createCategory = eu.kanade.presentation.category.components.rememberAnimeCategoryCreator()
                     ChangeCategoryDialog(
                         initialSelection = dialog.initialSelection,
                         onDismissRequest = onDismissRequest,
@@ -123,6 +124,7 @@ fun Screen.animeHistoryTab(
                         onConfirm = { include, _ ->
                             screenModel.moveAnimeToCategoriesAndAddToLibrary(dialog.anime, include)
                         },
+                        onCreateCategory = createCategory,
                     )
                 }
                 is AnimeHistoryScreenModel.Dialog.Migrate -> {

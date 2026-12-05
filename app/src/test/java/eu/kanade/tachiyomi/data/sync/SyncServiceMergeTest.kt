@@ -4,13 +4,18 @@ import android.content.Context
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupAnime
+import eu.kanade.tachiyomi.data.backup.models.BackupAnimeHistory
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
 import eu.kanade.tachiyomi.data.backup.models.BackupChapter
 import eu.kanade.tachiyomi.data.backup.models.BackupDiscoveryHidden
 import eu.kanade.tachiyomi.data.backup.models.BackupDiscoveryTag
 import eu.kanade.tachiyomi.data.backup.models.BackupEpisode
+import eu.kanade.tachiyomi.data.backup.models.BackupHistory
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupNovel
+import eu.kanade.tachiyomi.data.backup.models.BackupNovelBookState
+import eu.kanade.tachiyomi.data.backup.models.BackupNovelHighlight
+import eu.kanade.tachiyomi.data.backup.models.BackupReelsWatchHistory
 import eu.kanade.tachiyomi.data.sync.service.SyncService
 import io.mockk.mockk
 import kotlinx.serialization.json.Json
@@ -254,6 +259,120 @@ class SyncServiceMergeTest {
         assertEquals(2, mergedTags.size)
     }
 
+    @Test
+    fun `testMergeMangaAnimeNovelAndReelsHistoryAndBookStateMerge`() {
+        val localManga = listOf(
+            BackupManga(
+                url = "/m1",
+                title = "Manga 1",
+                source = 1L,
+                version = 2,
+                history = listOf(BackupHistory(url = "/c1", lastRead = 100L, readDuration = 50L)),
+            ),
+        )
+        val remoteManga = listOf(
+            BackupManga(
+                url = "/m1",
+                title = "Manga 1",
+                source = 1L,
+                version = 1,
+                history = listOf(
+                    BackupHistory(url = "/c1", lastRead = 300L, readDuration = 20L),
+                    BackupHistory(url = "/c2", lastRead = 250L, readDuration = 40L),
+                ),
+            ),
+        )
+        val mergedManga = syncService.mergeMangaPublic(localManga, remoteManga, emptyList(), emptyList(), emptyList())
+        assertEquals(2, mergedManga[0].history.size)
+        assertEquals(300L, mergedManga[0].history.first { it.url == "/c1" }.lastRead)
+        assertEquals(50L, mergedManga[0].history.first { it.url == "/c1" }.readDuration)
+
+        val localAnime = listOf(
+            BackupAnime(
+                url = "/a1",
+                title = "Anime 1",
+                source = 2L,
+                version = 1,
+                history = listOf(BackupAnimeHistory(url = "/e1", lastRead = 500L, readDuration = 10L)),
+            ),
+        )
+        val remoteAnime = listOf(
+            BackupAnime(
+                url = "/a1",
+                title = "Anime 1",
+                source = 2L,
+                version = 3,
+                history = listOf(BackupAnimeHistory(url = "/e2", lastRead = 600L, readDuration = 15L)),
+            ),
+        )
+        val mergedAnime = syncService.mergeAnimePublic(localAnime, remoteAnime, emptyList(), emptyList(), emptyList())
+        assertEquals(2, mergedAnime[0].history.size)
+
+        val localNovel = listOf(
+            BackupNovel(
+                url = "/n1",
+                title = "Novel 1",
+                source = 3L,
+                version = 2,
+                chapters = listOf(BackupChapter(url = "/nc1", name = "Ch1", chapterNumber = 1f, version = 1)),
+                history = listOf(BackupHistory(url = "/nc1", lastRead = 1000L, readDuration = 80L)),
+                highlights = listOf(
+                    BackupNovelHighlight(
+                        chapterUrl = "/nc1",
+                        blockIndex = 0,
+                        charStart = 1,
+                        charEndExclusive = 5,
+                        normalizedText = "text",
+                        colorArgb = 1L,
+                        note = "",
+                        createdAt = 0L,
+                        updatedAt = 0L,
+                    ),
+                ),
+                bookState = BackupNovelBookState(enabled = true, updatedAt = 50L, charOffset = 100L),
+            ),
+        )
+        val remoteNovel = listOf(
+            BackupNovel(
+                url = "/n1",
+                title = "Novel 1",
+                source = 3L,
+                version = 1,
+                chapters = listOf(BackupChapter(url = "/nc2", name = "Ch2", chapterNumber = 2f, version = 1)),
+                history = listOf(BackupHistory(url = "/nc2", lastRead = 2000L, readDuration = 30L)),
+                highlights = listOf(
+                    BackupNovelHighlight(
+                        chapterUrl = "/nc2",
+                        blockIndex = 1,
+                        charStart = 2,
+                        charEndExclusive = 6,
+                        normalizedText = "other",
+                        colorArgb = 2L,
+                        note = "",
+                        createdAt = 0L,
+                        updatedAt = 0L,
+                    ),
+                ),
+                bookState = BackupNovelBookState(enabled = true, updatedAt = 99L, charOffset = 500L),
+            ),
+        )
+        val mergedNovel = syncService.mergeNovelPublic(localNovel, remoteNovel, emptyList(), emptyList(), emptyList())
+        assertEquals(2, mergedNovel[0].chapters.size)
+        assertEquals(2, mergedNovel[0].history.size)
+        assertEquals(2, mergedNovel[0].highlights.size)
+        assertEquals(500L, mergedNovel[0].bookState?.charOffset)
+
+        val mergedReels = syncService.mergeReelsWatchHistoryPublic(
+            listOf(BackupReelsWatchHistory(videoId = "v1", sourceId = 1L, videoUrl = "u1", watchedAt = 100L)),
+            listOf(
+                BackupReelsWatchHistory(videoId = "v1", sourceId = 1L, videoUrl = "u1", watchedAt = 200L),
+                BackupReelsWatchHistory(videoId = "v2", sourceId = 1L, videoUrl = "u2", watchedAt = 150L),
+            ),
+        )
+        assertEquals(2, mergedReels.size)
+        assertEquals(200L, mergedReels.first { it.videoId == "v1" }.watchedAt)
+    }
+
     private class TestSyncService(
         context: Context,
         json: Json,
@@ -317,5 +436,10 @@ class SyncServiceMergeTest {
             localList: List<BackupDiscoveryTag>?,
             remoteList: List<BackupDiscoveryTag>?,
         ): List<BackupDiscoveryTag> = mergeDiscoveryTagLists(localList, remoteList)
+
+        fun mergeReelsWatchHistoryPublic(
+            localList: List<BackupReelsWatchHistory>?,
+            remoteList: List<BackupReelsWatchHistory>?,
+        ): List<BackupReelsWatchHistory> = mergeReelsWatchHistoryLists(localList, remoteList)
     }
 }

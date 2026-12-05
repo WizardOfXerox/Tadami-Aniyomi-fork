@@ -194,7 +194,10 @@ internal fun CrystalSilkAtmosphere(
     val colors = AuroraTheme.colors
     val policy = rememberCrystalMotionPolicy()
     val moving = animate && policy.systemAnimations && !colors.isEInk
-    val time = rememberCrystalTime(moving)
+    val time = rememberCrystalTime(
+        running = moving,
+        minFrameIntervalNanos = if (openCanvas) 48_000_000L else 15_000_000L,
+    )
     val wavePath = remember { Path() }
 
     Canvas(

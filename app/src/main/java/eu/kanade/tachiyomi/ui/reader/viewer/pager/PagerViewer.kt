@@ -22,10 +22,12 @@ import eu.kanade.tachiyomi.ui.reader.model.JoinedReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderEdgeGuard
+import eu.kanade.tachiyomi.ui.reader.viewer.AutoScrollableViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderRenderEffects
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation.NavigationRegion
 import eu.kanade.tachiyomi.ui.reader.viewer.autoscroll.AutoScrollControlLogic
+import eu.kanade.tachiyomi.ui.reader.viewer.autoscroll.AutoScrollTarget
 import eu.kanade.tachiyomi.ui.reader.viewer.autoscroll.PagerAutoScrollManager
 import eu.kanade.tachiyomi.ui.reader.viewer.floorFrameContentVelocityForArr
 import eu.kanade.tachiyomi.widget.ViewPagerAdapter
@@ -39,7 +41,9 @@ import kotlin.math.min
  * Implementation of a [Viewer] to display pages with a [ViewPager].
  */
 @Suppress("LeakingThis")
-abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
+abstract class PagerViewer(val activity: ReaderActivity) : Viewer, AutoScrollableViewer, AutoScrollTarget {
+
+    override val isPagerViewer: Boolean = true
 
     val downloadManager: MangaDownloadManager by injectLazy()
 
@@ -330,7 +334,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
      *
      * @param speed The speed value (1-100), where higher is faster.
      */
-    fun startAutoScroll(speed: Int? = null) {
+    override fun startAutoScroll(speed: Int?) {
         autoScrollManager.start(speed)
     }
 
@@ -360,7 +364,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
      *
      * @param speed The new scroll speed (1-100).
      */
-    fun setAutoScrollSpeed(speed: Int) {
+    override fun setAutoScrollSpeed(speed: Int) {
         autoScrollManager.setSpeed(speed)
     }
 
@@ -370,7 +374,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
      *
      * @param delayMs Duration of the cooldown in milliseconds.
      */
-    fun setAutoScrollCooldown(delayMs: Long) {
+    override fun setAutoScrollCooldown(delayMs: Long) {
         autoScrollManager.setCooldown(delayMs)
     }
 
@@ -378,7 +382,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
      * Whether the currently displayed page has finished loading (or errored) so auto-scroll does
      * not advance past a loading spinner.
      */
-    internal open fun isCurrentPageReady(): Boolean {
+    override fun isCurrentPageReady(): Boolean {
         return when (val item = currentPage) {
             is JoinedReaderPage -> {
                 val firstSettled = item.firstPage.status == Page.State.READY ||
@@ -395,7 +399,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
     /**
      * Whether auto-scroll has reached the final readable position with no next chapter available.
      */
-    internal open fun isAtAutoScrollEnd(): Boolean {
+    override fun isAtAutoScrollEnd(): Boolean {
         if (adapter.count == 0) return true
         val item = currentPage
         if (item is ChapterTransition.Next && item.to == null) return true
@@ -656,7 +660,7 @@ abstract class PagerViewer(val activity: ReaderActivity) : Viewer {
     /**
      * Moves to the next page.
      */
-    open fun moveToNext() {
+    override open fun moveToNext() {
         moveRight()
     }
 

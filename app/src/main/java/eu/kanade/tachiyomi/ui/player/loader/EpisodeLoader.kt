@@ -35,10 +35,15 @@ class EpisodeLoader {
          */
         suspend fun getHosters(episode: Episode, anime: Anime, source: AnimeSource): List<Hoster> = withIOContext {
             val isDownloaded = isDownload(episode, anime)
-            when {
-                isDownloaded -> getHostersOnDownloaded(episode, anime, source)
-                source is AnimeHttpSource -> getHostersOnHttp(episode, source)
-                source is LocalAnimeSource -> getHostersOnLocal(episode)
+            if (isDownloaded) {
+                val downloadedHosters = getHostersOnDownloaded(episode, anime, source)
+                if (downloadedHosters.isNotEmpty()) {
+                    return@withIOContext downloadedHosters
+                }
+            }
+            when (source) {
+                is AnimeHttpSource -> getHostersOnHttp(episode, source)
+                is LocalAnimeSource -> getHostersOnLocal(episode)
                 else -> getHostersOnGeneric(episode, source)
             }
         }

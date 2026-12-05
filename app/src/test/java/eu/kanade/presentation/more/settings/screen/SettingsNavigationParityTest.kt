@@ -41,6 +41,7 @@ class SettingsNavigationParityTest {
             "SettingsDownloadScreen",
             "SettingsTrackingScreen",
             "SettingsBrowseScreen",
+            "SettingsDiscoveryScreen",
             "SettingsDataScreen",
             "SettingsSecurityScreen",
             "SettingsAdvancedScreen",
@@ -51,7 +52,7 @@ class SettingsNavigationParityTest {
     fun `settings search route list with player appends player routes`() {
         val routeClasses = settingsSearchRouteScreens(includePlayerSettings = true).map { it::class.simpleName }
 
-        routeClasses shouldHaveSize 20
+        routeClasses shouldHaveSize 21
         routeClasses.takeLast(10) shouldContainExactly listOf(
             "PlayerSettingsPlayerScreen",
             "PlayerSettingsLayoutMainScreen",

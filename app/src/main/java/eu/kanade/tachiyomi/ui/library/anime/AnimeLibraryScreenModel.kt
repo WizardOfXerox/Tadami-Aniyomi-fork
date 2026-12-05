@@ -28,6 +28,10 @@ import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadCache
 import eu.kanade.tachiyomi.data.download.anime.AnimeDownloadManager
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.ui.library.LibrarySearchQuery
+import eu.kanade.tachiyomi.ui.library.buildDynamicCreatorCategories
+import eu.kanade.tachiyomi.ui.library.buildDynamicProgressCategories
+import eu.kanade.tachiyomi.ui.library.buildDynamicTagCategories
+import eu.kanade.tachiyomi.ui.library.formatLibraryTrackerScore
 import eu.kanade.tachiyomi.ui.library.leadingDebounce
 import eu.kanade.tachiyomi.ui.library.resolveLibraryRangeSelectionAdditions
 import eu.kanade.tachiyomi.ui.library.sortPinnedSeriesFirst
@@ -259,7 +263,8 @@ class AnimeLibraryScreenModel(
                                     // runs and the sort selection was silently ignored.
                                     .applyGrouping(groupType, tracks)
                                     .applySort(tracks, trackingFilter.keys)
-                                    .withFilteredEmptyPlaceholder(sourceCategories, hasActiveFilters),
+                                    .withFilteredEmptyPlaceholder(sourceCategories, hasActiveFilters)
+                                    .withTrackerScoreBadges(itemPreferences.trackerScoreBadge, tracks),
                             )
                         }
 
@@ -825,13 +830,73 @@ class AnimeLibraryScreenModel(
                     pair.first to pair.second.toPersistentList()
                 }.toPersistentMap()
             }
+            LibraryGroup.BY_TAG -> {
+                buildDynamicTagCategories(items, sortFlags) { item ->
+                    when (item) {
+                        is AnimeLibraryItem.Single -> item.libraryAnime.anime.genre
+                        is AnimeLibraryItem.Series -> item.latestAnime.anime.genre
+                    }
+                }.toPersistentMap()
+            }
+            LibraryGroup.BY_PROGRESS -> {
+                buildDynamicProgressCategories(
+                    items = items,
+                    sortFlags = sortFlags,
+                    hasStartedOf = { it.hasStarted },
+                    remainingCountOf = { it.unseenCount },
+                    totalCountOf = { it.totalEpisodes },
+                )
+            }
+            LibraryGroup.BY_CREATOR -> {
+                buildDynamicCreatorCategories(items, sortFlags) { item ->
+                    val anime = when (item) {
+                        is AnimeLibraryItem.Single -> item.libraryAnime.anime
+                        is AnimeLibraryItem.Series -> item.latestAnime.anime
+                    }
+                    anime.author?.takeIf { it.isNotBlank() } ?: anime.artist
+                }
+            }
             else -> this
         }
 
         return grouped.entries
-            .sortedBy { entry -> entry.key.id }
+            .sortedBy { entry ->
+                if (groupType == LibraryGroup.BY_TAG ||
+                    groupType == LibraryGroup.BY_PROGRESS ||
+                    groupType == LibraryGroup.BY_CREATOR
+                ) {
+                    entry.key.order
+                } else {
+                    entry.key.id
+                }
+            }
             .associate { entry -> entry.key to entry.value }
             .toPersistentMap()
+    }
+
+    private fun AnimeLibraryMap.withTrackerScoreBadges(
+        enabled: Boolean,
+        tracks: Map<Long, List<AnimeTrack>>,
+    ): AnimeLibraryMap {
+        if (!enabled || isEmpty()) return this
+        return mapValues { (_, list) ->
+            list.map { item ->
+                val scores = when (item) {
+                    is AnimeLibraryItem.Single -> tracks[item.libraryAnime.anime.id].orEmpty().map { it.score }
+                    is AnimeLibraryItem.Series ->
+                        item.librarySeries.entries.flatMap { tracks[it.anime.id].orEmpty() }.map { it.score }
+                }
+                val formatted = formatLibraryTrackerScore(scores)
+                if (formatted == null) {
+                    item
+                } else {
+                    when (item) {
+                        is AnimeLibraryItem.Single -> item.copy(trackerScoreText = formatted)
+                        is AnimeLibraryItem.Series -> item.copy(trackerScoreText = formatted)
+                    }
+                }
+            }.toPersistentList()
+        }.toPersistentMap()
     }
 
     private fun AnimeLibraryMap.withFilteredEmptyPlaceholder(
@@ -862,6 +927,7 @@ class AnimeLibraryScreenModel(
             libraryPreferences.unreadBadge().changes(),
             libraryPreferences.localBadge().changes(),
             libraryPreferences.languageBadge().changes(),
+            libraryPreferences.trackerScoreBadge().changes(),
             libraryPreferences.autoUpdateItemRestrictions().changes(),
 
             preferences.downloadedOnly().changes(),
@@ -874,20 +940,21 @@ class AnimeLibraryScreenModel(
             libraryPreferences.filterAnimeLanguages().changes(),
             transform = {
                 @Suppress("UNCHECKED_CAST")
-                val filterLanguages = it[12] as Set<String>
+                val filterLanguages = it[13] as Set<String>
                 ItemPreferences(
                     downloadBadge = it[0] as Boolean,
                     unseenBadge = it[1] as Boolean,
                     localBadge = it[2] as Boolean,
                     languageBadge = it[3] as Boolean,
-                    skipOutsideReleasePeriod = LibraryPreferences.ENTRY_OUTSIDE_RELEASE_PERIOD in (it[4] as Set<*>),
-                    globalFilterDownloaded = it[5] as Boolean,
-                    filterDownloaded = it[6] as TriState,
-                    filterUnseen = it[7] as TriState,
-                    filterStarted = it[8] as TriState,
-                    filterBookmarked = it[9] as TriState,
-                    filterCompleted = it[10] as TriState,
-                    filterIntervalCustom = it[11] as TriState,
+                    trackerScoreBadge = it[4] as Boolean,
+                    skipOutsideReleasePeriod = LibraryPreferences.ENTRY_OUTSIDE_RELEASE_PERIOD in (it[5] as Set<*>),
+                    globalFilterDownloaded = it[6] as Boolean,
+                    filterDownloaded = it[7] as TriState,
+                    filterUnseen = it[8] as TriState,
+                    filterStarted = it[9] as TriState,
+                    filterBookmarked = it[10] as TriState,
+                    filterCompleted = it[11] as TriState,
+                    filterIntervalCustom = it[12] as TriState,
                     filterLanguages = filterLanguages,
                 )
             },
@@ -1486,6 +1553,7 @@ class AnimeLibraryScreenModel(
         val unseenBadge: Boolean,
         val localBadge: Boolean,
         val languageBadge: Boolean,
+        val trackerScoreBadge: Boolean,
         val skipOutsideReleasePeriod: Boolean,
 
         val globalFilterDownloaded: Boolean,

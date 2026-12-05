@@ -1,5 +1,5 @@
 {
-  "version": 30,
+  "version": 31,
   "achievements": [
     {
       "id": "first_chapter",
@@ -3093,6 +3093,159 @@
           "description": "Three spectral palettes for your keepsakes"
         }
       ]
+    },
+    {
+      "id": "treasury_stylist",
+      "type": "feature_based",
+      "category": "both",
+      "threshold": 1,
+      "points": 50,
+      "title": "First Custom Touch",
+      "description": "Apply or equip any customization in Treasury",
+      "badge_icon": "ic_badge_default",
+      "is_hidden": false,
+      "is_secret": false,
+      "rarity": "common",
+      "tags": [
+        "treasury",
+        "customization",
+        "feature_based"
+      ],
+      "rewards": [
+        {
+          "type": "TITLE",
+          "id": "title_treasury_curator",
+          "title": "Treasury Curator",
+          "description": "Profile honor title for customizing your look"
+        },
+        {
+          "type": "SPECIAL",
+          "id": "aura_aurora_prism",
+          "title": "Prismatic Aurora",
+          "description": "Teal-to-violet luminous contour around library cards"
+        }
+      ],
+      "season": null
+    },
+    {
+      "id": "treasury_architect",
+      "type": "feature_based",
+      "category": "both",
+      "threshold": 5,
+      "points": 150,
+      "title": "Vault Stylist",
+      "description": "Apply 5 customizations in Treasury",
+      "badge_icon": "ic_badge_default",
+      "is_hidden": false,
+      "is_secret": false,
+      "rarity": "rare",
+      "tags": [
+        "treasury",
+        "customization",
+        "feature_based"
+      ],
+      "rewards": [
+        {
+          "type": "SPECIAL",
+          "id": "avatar_frame_aurora_prism",
+          "title": "Prism Crown Frame",
+          "description": "Sweeping dual-tone aurora avatar ring"
+        },
+        {
+          "type": "BADGE",
+          "id": "home_badge_prism",
+          "title": "Prism Sigil",
+          "description": "Iridescent emblem next to your nickname"
+        }
+      ],
+      "season": null
+    },
+    {
+      "id": "treasury_connoisseur",
+      "type": "feature_based",
+      "category": "both",
+      "threshold": 12,
+      "points": 300,
+      "title": "Treasury Connoisseur",
+      "description": "Apply 12 customizations across themes, frames, badges, or backgrounds in Treasury",
+      "badge_icon": "ic_badge_default",
+      "is_hidden": false,
+      "is_secret": false,
+      "rarity": "epic",
+      "tags": [
+        "treasury",
+        "customization",
+        "feature_based"
+      ],
+      "rewards": [
+        {
+          "type": "SPECIAL",
+          "id": "special_background_aurora_veil",
+          "title": "Aurora Starlight Veil",
+          "description": "Ultra-light flowing polar curtains and drifting twilight dust"
+        },
+        {
+          "type": "SPECIAL",
+          "id": "aura_emerald_abyss",
+          "title": "Verdant Eclipse",
+          "description": "Bioluminescent emerald-cyan aura rim on library cards"
+        }
+      ],
+      "season": null
+    },
+    {
+      "id": "theme_collector_pro",
+      "type": "feature_based",
+      "category": "both",
+      "threshold": 5,
+      "points": 125,
+      "title": "Chameleon Vault",
+      "description": "Switch app themes 5 times",
+      "badge_icon": "ic_badge_default",
+      "is_hidden": false,
+      "is_secret": false,
+      "rarity": "rare",
+      "tags": [
+        "treasury",
+        "customization",
+        "feature_based"
+      ],
+      "rewards": [
+        {
+          "type": "SPECIAL",
+          "id": "avatar_frame_celestial_gold",
+          "title": "Solar Corona Frame",
+          "description": "Golden celestial crown halo for your avatar"
+        }
+      ],
+      "season": null
+    },
+    {
+      "id": "profile_showcase_star",
+      "type": "feature_based",
+      "category": "both",
+      "threshold": 1,
+      "points": 100,
+      "title": "Hall of Flex",
+      "description": "Save or share your Profile Flex Card",
+      "badge_icon": "ic_badge_default",
+      "is_hidden": false,
+      "is_secret": false,
+      "rarity": "uncommon",
+      "tags": [
+        "profile",
+        "treasury",
+        "feature_based"
+      ],
+      "rewards": [
+        {
+          "type": "TITLE",
+          "id": "title_mythic_collector",
+          "title": "Hall of Flex",
+          "description": "Showcase title earned by exporting a profile card"
+        }
+      ],
+      "season": null
     }
   ]
 }

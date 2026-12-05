@@ -9,15 +9,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import cafe.adriel.voyager.core.model.rememberScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import com.tadami.aurora.R
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.components.TabbedScreen
 import eu.kanade.presentation.components.TabbedScreenAurora
+import eu.kanade.presentation.more.stats.GeneralStatsContent
+import eu.kanade.presentation.more.stats.SharedActivityStatsScreenModel
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.stats.anime.animeStatsTab
@@ -27,6 +30,7 @@ import kotlinx.collections.immutable.toPersistentList
 import tachiyomi.data.achievement.handler.AchievementHandler
 import tachiyomi.domain.achievement.model.AchievementEvent
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsStateWithLifecycle
 import uy.kohesive.injekt.Injekt
@@ -52,6 +56,7 @@ data object StatsTab : Tab {
         val navigator = LocalNavigator.currentOrThrow
         val uiPreferences = Injekt.get<UiPreferences>()
         val theme by uiPreferences.appTheme().collectAsStateWithLifecycle()
+        val activityStatsScreenModel = rememberScreenModel { SharedActivityStatsScreenModel() }
         val canNavigateUp = remember { navigator.canPop }
         val navigateUp = if (canNavigateUp) {
             {
@@ -65,6 +70,16 @@ data object StatsTab : Tab {
         val tabs = statsContentTabs()
             .map { tab ->
                 when (tab) {
+                    StatsContentTab.OVERVIEW -> TabContent(
+                        titleRes = AYMR.strings.stats_tab_overview,
+                        content = { contentPadding, _ ->
+                            GeneralStatsContent(
+                                paddingValues = contentPadding,
+                                activityStatsScreenModel = activityStatsScreenModel,
+                            )
+                        },
+                        navigateUp = navigateUp,
+                    )
                     StatsContentTab.ANIME -> animeStatsTab().copy(navigateUp = navigateUp)
                     StatsContentTab.MANGA -> mangaStatsTab().copy(navigateUp = navigateUp)
                     StatsContentTab.NOVEL -> novelStatsTab().copy(navigateUp = navigateUp)
@@ -78,7 +93,7 @@ data object StatsTab : Tab {
                 titleRes = MR.strings.label_stats,
                 tabs = tabs,
                 state = state,
-                isMangaTab = { it == 1 },
+                isMangaTab = { index -> tabs.getOrNull(index)?.titleRes == AYMR.strings.label_manga },
                 scrollable = false,
             )
         } else {
@@ -100,6 +115,7 @@ data object StatsTab : Tab {
 }
 
 internal enum class StatsContentTab {
+    OVERVIEW,
     ANIME,
     MANGA,
     NOVEL,
@@ -107,6 +123,7 @@ internal enum class StatsContentTab {
 
 internal fun statsContentTabs(): List<StatsContentTab> {
     return listOf(
+        StatsContentTab.OVERVIEW,
         StatsContentTab.ANIME,
         StatsContentTab.MANGA,
         StatsContentTab.NOVEL,

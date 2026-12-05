@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.restore.BackupRestorer
 import eu.kanade.tachiyomi.data.backup.restore.RestoreOptions
 import eu.kanade.tachiyomi.data.sync.service.GoogleDriveSyncService
+import eu.kanade.tachiyomi.data.sync.service.WebDavSyncService
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -46,6 +47,7 @@ class SyncManager(
     enum class SyncService(val value: Int) {
         NONE(0),
         GOOGLE_DRIVE(1),
+        WEBDAV(2),
         ;
 
         companion object {
@@ -66,6 +68,9 @@ class SyncManager(
         val syncService = when (SyncService.fromInt(syncPreferences.syncService().get())) {
             SyncService.GOOGLE_DRIVE -> {
                 GoogleDriveSyncService(context)
+            }
+            SyncService.WEBDAV -> {
+                WebDavSyncService(context)
             }
             SyncService.NONE -> {
                 logcat { "No sync service configured" }

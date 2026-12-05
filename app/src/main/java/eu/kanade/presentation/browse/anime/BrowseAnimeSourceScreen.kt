@@ -160,7 +160,10 @@ fun BrowseAnimeSourceContent(
                 onAnimeLongClick = onAnimeLongClick,
             )
         }
-        LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
+        LibraryDisplayMode.CompactGrid,
+        LibraryDisplayMode.CoverOnlyGrid,
+        LibraryDisplayMode.StaggeredGrid,
+        -> {
             BrowseAnimeSourceCompactGrid(
                 animeList = animeList,
                 favoriteAnimeUrls = favoriteAnimeUrls,

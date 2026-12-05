@@ -59,6 +59,10 @@ class AnimeRepositoryImpl(
         return handler.awaitList { db -> db.animesQueries.getWatchedAnimeNotInLibrary(AnimeMapper::mapAnime) }
     }
 
+    override suspend fun getHistoryAnimeNotInLibrary(): List<Anime> {
+        return handler.awaitList { db -> db.animesQueries.getHistoryAnimeNotInLibrary(AnimeMapper::mapAnime) }
+    }
+
     override suspend fun getLibraryAnime(): List<LibraryAnime> {
         return handler.awaitList { db -> db.animelibViewQueries.animelib(AnimeMapper::mapLibraryAnime) }
     }

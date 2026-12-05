@@ -22,6 +22,7 @@ sealed interface NovelLibraryItem {
     val title: String
     val isDownloaded: Boolean
     val sourceLanguage: String
+    val trackerScoreText: String?
 
     /** Returns the underlying [Novel] for cover display, or null for Series. */
     val coverNovel: Novel?
@@ -33,6 +34,7 @@ sealed interface NovelLibraryItem {
         val libraryNovel: LibraryNovel,
         override val isDownloaded: Boolean = false,
         override val sourceLanguage: String = "",
+        override val trackerScoreText: String? = null,
     ) : NovelLibraryItem {
         override val id = libraryNovel.id
         override val category = libraryNovel.category
@@ -58,6 +60,7 @@ sealed interface NovelLibraryItem {
         val librarySeries: LibraryNovelSeries,
         override val isDownloaded: Boolean = false,
         override val sourceLanguage: String = "",
+        override val trackerScoreText: String? = null,
     ) : NovelLibraryItem {
         override val id = -librarySeries.id // Negative to prevent collisions with single novels in compose keys
         override val category = librarySeries.categoryId

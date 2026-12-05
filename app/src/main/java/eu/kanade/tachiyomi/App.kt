@@ -609,7 +609,13 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                 ),
             )
             decoderCoroutineContext(
-                Dispatchers.IO.limitedParallelism(if (isLowRam || isSmallHeap) 3 else 4),
+                Dispatchers.IO.limitedParallelism(
+                    if (isLowRam || isSmallHeap) {
+                        3
+                    } else {
+                        Runtime.getRuntime().availableProcessors().coerceIn(4, 6)
+                    },
+                ),
             )
         }
             .build()
@@ -740,7 +746,7 @@ private fun diskCacheSizeBytes(context: android.content.Context): Long {
 }
 
 /** Crossfade above this value delays first paint more than it helps. */
-private const val MAX_CROSSFADE_MS = 300
+private const val MAX_CROSSFADE_MS = 150
 
 private class MainThreadWatchdog(
     private val intervalMs: Long = 500,

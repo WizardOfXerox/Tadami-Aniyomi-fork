@@ -33,6 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +57,9 @@ import eu.kanade.presentation.theme.resolveAuroraSurfaceColor
 import tachiyomi.presentation.core.util.LocalAppHaptics
 
 private const val SERIES_META_SEPARATOR = "·"
+private val AuroraCardOuterShape = RoundedCornerShape(12.dp)
+private val AuroraCardTopCoverShape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+private val AuroraCardPaddedCoverShape = RoundedCornerShape(8.dp)
 
 @Composable
 fun AuroraCard(
@@ -74,6 +81,7 @@ fun AuroraCard(
     titleMaxLines: Int = 2,
     gridColumns: Int? = null,
     customCover: @Composable (() -> Unit)? = null,
+    enabledAuras: Set<String> = emptySet(),
 ) {
     val colors = AuroraTheme.colors
     val context = LocalContext.current
@@ -86,9 +94,43 @@ fun AuroraCard(
     val coverRequest = remember(context, coverData, coverReloadTick) {
         buildAuroraCoverImageRequest(context, coverData)
     }
+    val auraColors = remember(enabledAuras) {
+        resolveActiveAuraPalette(enabledAuras)?.gradientColors
+    }
+    val auraOverlayModifier = if (auraColors != null) {
+        Modifier.drawWithCache {
+            val cornerRadiusPx = 12.dp.toPx()
+            val cardCorner = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+            val auraGlowStroke = Stroke(width = 3.dp.toPx())
+            val auraCoreStroke = Stroke(width = 1.6.dp.toPx())
+            val auraStrokeBrush = Brush.horizontalGradient(
+                colors = auraColors,
+                startX = 0f,
+                endX = size.width.coerceAtLeast(1f),
+            )
+            onDrawWithContent {
+                drawContent()
+                drawRoundRect(
+                    brush = auraStrokeBrush,
+                    cornerRadius = cardCorner,
+                    alpha = 0.28f,
+                    style = auraGlowStroke,
+                )
+                drawRoundRect(
+                    brush = auraStrokeBrush,
+                    cornerRadius = cardCorner,
+                    alpha = 0.88f,
+                    style = auraCoreStroke,
+                )
+            }
+        }
+    } else {
+        Modifier
+    }
 
     Card(
         modifier = modifier
+            .then(auraOverlayModifier)
             .combinedClickable(
                 onClick = {
                     appHaptics.tap()
@@ -96,7 +138,7 @@ fun AuroraCard(
                 },
                 onLongClick = onLongClick,
             ),
-        shape = RoundedCornerShape(12.dp),
+        shape = AuroraCardOuterShape,
         colors = CardDefaults.cardColors(
             containerColor = if (colors.isDark) {
                 colors.glass.copy(alpha = 0.06f)
@@ -136,17 +178,18 @@ fun AuroraCard(
         Column(
             modifier = Modifier.fillMaxSize(),
         ) {
-            // Cover Image
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(if (showTextContent) normalizedCoverHeightFraction else 1f)
-                    .padding(imagePadding),
-            ) {
-                val overlaySpec = resolveAuroraCardOverlaySpec(
-                    gridColumns = gridColumns,
-                    cardWidthDp = maxWidth.value,
-                )
+            // Cover Image (skip BoxWithConstraints subcomposition pass in fixed-column grid mode)
+            val coverModifier = Modifier
+                .fillMaxWidth()
+                .weight(if (showTextContent) normalizedCoverHeightFraction else 1f)
+                .padding(imagePadding)
+            val coverBody: @Composable androidx.compose.foundation.layout.BoxScope.(Float) -> Unit = { widthDp ->
+                val overlaySpec = remember(gridColumns, widthDp) {
+                    resolveAuroraCardOverlaySpec(
+                        gridColumns = gridColumns,
+                        cardWidthDp = widthDp,
+                    )
+                }
 
                 if (customCover != null) {
                     customCover()
@@ -158,14 +201,10 @@ fun AuroraCard(
                         modifier = Modifier
                             .fillMaxSize()
                             .clip(
-                                if (imagePadding >
-                                    0.dp
-                                ) {
-                                    RoundedCornerShape(8.dp)
-                                } else if (showTextContent) {
-                                    RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
-                                } else {
-                                    RoundedCornerShape(12.dp)
+                                when {
+                                    imagePadding > 0.dp -> AuroraCardPaddedCoverShape
+                                    showTextContent -> AuroraCardTopCoverShape
+                                    else -> AuroraCardOuterShape
                                 },
                             ),
                         error = placeholderPainter,
@@ -257,6 +296,15 @@ fun AuroraCard(
                             modifier = Modifier.size(overlaySpec.buttonIconSizeDp),
                         )
                     }
+                }
+            }
+            if (gridColumns != null) {
+                Box(modifier = coverModifier) {
+                    coverBody(-1f)
+                }
+            } else {
+                BoxWithConstraints(modifier = coverModifier) {
+                    coverBody(maxWidth.value)
                 }
             }
 

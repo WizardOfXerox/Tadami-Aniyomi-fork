@@ -123,6 +123,7 @@ data class Backup(
     @ProtoNumber(629) var backupTranslationConfiguration: BackupTranslationConfiguration? = null,
     @ProtoNumber(630) var backupDiscoveryTitleMemory: List<BackupDiscoveryTitleMemory> = emptyList(),
     @ProtoNumber(631) var backupDiscoveryTasteResetEpochs: List<BackupDiscoveryTasteResetEpoch> = emptyList(),
+    @ProtoNumber(632) var backupReelsWatchHistory: List<BackupReelsWatchHistory> = emptyList(),
 )
 
 /**

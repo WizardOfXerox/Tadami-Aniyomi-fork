@@ -170,6 +170,9 @@ fun MangaScreen(
     onToggleUnreadFilter: (() -> Unit)? = null,
     onRetrySuggestions: () -> Unit = {},
     onOpenSuggestions: () -> Unit = {},
+    onOpenComments: () -> Unit = {},
+    onManageMerged: (() -> Unit)? = null,
+    mergedCount: Int = 0,
     onChapterSearchQueryChanged: (String) -> Unit = {},
 ) {
     val navigator = LocalNavigator.currentOrThrow
@@ -246,6 +249,9 @@ fun MangaScreen(
             onToggleAutoJumpToNext = onToggleAutoJumpToNext,
             onRetrySuggestions = onRetrySuggestions,
             onOpenSuggestions = onOpenSuggestions,
+            onOpenComments = onOpenComments,
+            onManageMerged = onManageMerged,
+            mergedCount = mergedCount,
             onChapterSearchQueryChanged = onChapterSearchQueryChanged,
         )
         return
@@ -301,6 +307,9 @@ fun MangaScreen(
             isAutoJumpToNextEnabled = autoJumpToNextEnabled,
             autoJumpToNextLabel = autoJumpToNextLabel,
             onToggleAutoJumpToNext = onToggleAutoJumpToNext,
+            onOpenComments = onOpenComments,
+            onManageMerged = onManageMerged,
+            mergedCount = mergedCount,
             onChapterSearchQueryChanged = onChapterSearchQueryChanged,
         )
     } else {
@@ -349,6 +358,9 @@ fun MangaScreen(
             onSuggestionClick = onSuggestionClick,
             onRetrySuggestions = onRetrySuggestions,
             onOpenSuggestions = onOpenSuggestions,
+            onOpenComments = onOpenComments,
+            onManageMerged = onManageMerged,
+            mergedCount = mergedCount,
             onChapterSearchQueryChanged = onChapterSearchQueryChanged,
         )
     }
@@ -411,6 +423,9 @@ private fun MangaScreenSmallImpl(
     onAllChapterSelected: (Boolean) -> Unit,
     onInvertSelection: () -> Unit,
     onSaveScrollPosition: (Int, Int) -> Unit = { _, _ -> },
+    onOpenComments: () -> Unit = {},
+    onManageMerged: (() -> Unit)? = null,
+    mergedCount: Int = 0,
     onChapterSearchQueryChanged: (String) -> Unit = {},
 ) {
     var chapterSearchVisible by androidx.compose.runtime.saveable.rememberSaveable(state.manga.id) {
@@ -627,6 +642,12 @@ private fun MangaScreenSmallImpl(
                             onTagSearch = onTagSearch,
                             onCopyTagToClipboard = onCopyTagToClipboard,
                         )
+                        eu.kanade.presentation.entries.components.EntrySecondaryPillsRow(
+                            onOpenComments = onOpenComments,
+                            onManageMerged = onManageMerged,
+                            mergedCount = mergedCount,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        )
                     }
 
                     item(
@@ -785,6 +806,9 @@ fun MangaScreenLargeImpl(
     onSuggestionClick: (eu.kanade.tachiyomi.data.suggestions.SuggestionItem) -> Unit,
     onRetrySuggestions: () -> Unit,
     onOpenSuggestions: () -> Unit,
+    onOpenComments: () -> Unit = {},
+    onManageMerged: (() -> Unit)? = null,
+    mergedCount: Int = 0,
     onChapterSearchQueryChanged: (String) -> Unit = {},
 ) {
     var chapterSearchVisible by androidx.compose.runtime.saveable.rememberSaveable(state.manga.id) {
@@ -999,6 +1023,13 @@ fun MangaScreenLargeImpl(
                                 }
                             }
                         }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        eu.kanade.presentation.entries.components.EntrySecondaryPillsRow(
+                            onOpenComments = onOpenComments,
+                            onManageMerged = onManageMerged,
+                            mergedCount = mergedCount,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        )
                     }
                 },
                 endContent = {

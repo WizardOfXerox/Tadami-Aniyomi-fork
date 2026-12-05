@@ -20,7 +20,21 @@ class AnimeBackupCreator(
         if (animes.isEmpty()) return emptyList()
         val scopeIds = animes.mapTo(hashSetOf()) { it.id }
 
-        val episodesByAnime = if (!options.chapters) {
+        val historyByAnime = if (!options.history) {
+            emptyMap()
+        } else {
+            handler.awaitList { db -> db.animehistoryQueries.getAllAnimeHistoryWithEpisode() }
+                .filter { it.anime_id in scopeIds && (it.last_seen?.time ?: 0L) > 0L }
+                .groupBy { it.anime_id }
+        }
+
+        val historyUrlsByAnime = if (options.chapters || !options.history || historyByAnime.isEmpty()) {
+            emptyMap()
+        } else {
+            historyByAnime.mapValues { (_, rows) -> rows.mapTo(hashSetOf()) { it.url } }
+        }
+
+        val episodesByAnime = if (!options.chapters && historyUrlsByAnime.isEmpty()) {
             emptyMap()
         } else {
             // Single-pass grouping: filter().groupBy() would allocate an intermediate list
@@ -29,7 +43,10 @@ class AnimeBackupCreator(
             handler.awaitList { db ->
                 db.episodesQueries.getAllEpisodesForBackup(backupEpisodeWithAnimeIdMapper)
             }.forEach { (animeId, episode) ->
-                if (animeId in scopeIds) {
+                if (animeId !in scopeIds) return@forEach
+                val includeEpisode = options.chapters ||
+                    historyUrlsByAnime[animeId]?.contains(episode.url) == true
+                if (includeEpisode) {
                     grouped.getOrPut(animeId) { ArrayList() }.add(episode)
                 }
             }
@@ -52,14 +69,6 @@ class AnimeBackupCreator(
             }
                 .filter { it.first in scopeIds }
                 .groupBy({ it.first }, { it.second })
-        }
-
-        val historyByAnime = if (!options.history) {
-            emptyMap()
-        } else {
-            handler.awaitList { db -> db.animehistoryQueries.getAllAnimeHistoryWithEpisode() }
-                .filter { it.anime_id in scopeIds }
-                .groupBy { it.anime_id }
         }
 
         return animes.map { anime ->

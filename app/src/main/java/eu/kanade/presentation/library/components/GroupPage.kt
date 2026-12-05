@@ -8,6 +8,7 @@ import eu.kanade.presentation.components.AuroraSwitchItem
 import tachiyomi.core.common.preference.Preference
 import tachiyomi.domain.library.model.LibraryGroup
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.aniyomi.AYMR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 
@@ -47,6 +48,21 @@ fun ColumnScope.GroupPage(
             onClick = { globalGroupByPreference.set(LibraryGroup.BY_TRACK_STATUS) },
         )
         AuroraRadioItem(
+            label = stringResource(AYMR.strings.action_group_by_tag),
+            selected = globalGroupType == LibraryGroup.BY_TAG,
+            onClick = { globalGroupByPreference.set(LibraryGroup.BY_TAG) },
+        )
+        AuroraRadioItem(
+            label = stringResource(AYMR.strings.action_group_by_progress),
+            selected = globalGroupType == LibraryGroup.BY_PROGRESS,
+            onClick = { globalGroupByPreference.set(LibraryGroup.BY_PROGRESS) },
+        )
+        AuroraRadioItem(
+            label = stringResource(AYMR.strings.action_group_by_creator),
+            selected = globalGroupType == LibraryGroup.BY_CREATOR,
+            onClick = { globalGroupByPreference.set(LibraryGroup.BY_CREATOR) },
+        )
+        AuroraRadioItem(
             label = stringResource(MR.strings.action_group_ungrouped),
             selected = globalGroupType == LibraryGroup.UNGROUPED,
             onClick = { globalGroupByPreference.set(LibraryGroup.UNGROUPED) },
@@ -72,6 +88,21 @@ fun ColumnScope.GroupPage(
             label = stringResource(MR.strings.action_group_by_track_status),
             selected = groupType == LibraryGroup.BY_TRACK_STATUS,
             onClick = { groupPreference.set(LibraryGroup.BY_TRACK_STATUS) },
+        )
+        AuroraRadioItem(
+            label = stringResource(AYMR.strings.action_group_by_tag),
+            selected = groupType == LibraryGroup.BY_TAG,
+            onClick = { groupPreference.set(LibraryGroup.BY_TAG) },
+        )
+        AuroraRadioItem(
+            label = stringResource(AYMR.strings.action_group_by_progress),
+            selected = groupType == LibraryGroup.BY_PROGRESS,
+            onClick = { groupPreference.set(LibraryGroup.BY_PROGRESS) },
+        )
+        AuroraRadioItem(
+            label = stringResource(AYMR.strings.action_group_by_creator),
+            selected = groupType == LibraryGroup.BY_CREATOR,
+            onClick = { groupPreference.set(LibraryGroup.BY_CREATOR) },
         )
         AuroraRadioItem(
             label = stringResource(MR.strings.action_group_ungrouped),

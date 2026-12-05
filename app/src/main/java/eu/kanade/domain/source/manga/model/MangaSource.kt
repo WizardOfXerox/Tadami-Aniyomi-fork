@@ -13,7 +13,7 @@ import uy.kohesive.injekt.api.get
 // re-rendered the cached Drawable into a NEW Bitmap (allocation storm while scrolling the
 // sources list). Bounded LRU per source id; icons change only on extension (re)install, so a
 // small stale window after an update is acceptable (no invalidation hook exists for Drawables).
-private val mangaIconCache = object : LruCache<Long, ImageBitmap>(64) {}
+private val mangaIconCache = object : LruCache<Long, ImageBitmap>(256) {}
 
 val Source.icon: ImageBitmap?
     get() {

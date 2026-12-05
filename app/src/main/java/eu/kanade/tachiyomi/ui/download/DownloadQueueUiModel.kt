@@ -18,6 +18,9 @@ data class DownloadQueueUiItem(
     val progressFraction: Float = 0f,
     val progressText: String = "",
     val progressDetailText: String = "",
+    val partProgress: List<Float> = emptyList(),
+    val activeConnections: Int = 0,
+    val turboBadge: String = "",
     val status: DownloadQueueUiModel.QueueStatus = DownloadQueueUiModel.QueueStatus.IDLE,
 )
 

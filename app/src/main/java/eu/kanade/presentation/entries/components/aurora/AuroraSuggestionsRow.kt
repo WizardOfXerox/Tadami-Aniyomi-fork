@@ -39,11 +39,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import eu.kanade.presentation.components.buildAuroraCoverImageRequestOrNull
+import eu.kanade.presentation.components.rememberCoverReloadTick
 import eu.kanade.presentation.theme.AuroraTheme
 import eu.kanade.tachiyomi.data.suggestions.SuggestionItem
 import eu.kanade.tachiyomi.data.suggestions.SuggestionState
@@ -208,6 +211,13 @@ private fun AuroraSuggestionCard(
         animationSpec = tween(durationMillis = 300),
         label = "card_alpha",
     )
+    val context = LocalContext.current
+    val coverReloadTick = rememberCoverReloadTick()
+    val coverRequest = remember(context, item, coverReloadTick) {
+        buildAuroraCoverImageRequestOrNull(context, getCoverModel(item)) {
+            size(300, 450)
+        }
+    }
     Box(
         modifier = Modifier
             .width(CardWidth)
@@ -216,7 +226,7 @@ private fun AuroraSuggestionCard(
             .clickable(onClick = onClick),
     ) {
         AsyncImage(
-            model = getCoverModel(item),
+            model = coverRequest,
             contentDescription = item.title,
             contentScale = ContentScale.Crop,
             modifier = Modifier.size(CardWidth, CardHeight),

@@ -203,6 +203,9 @@ fun MangaScreenAuroraImpl(
     onDeleteReadChaptersClicked: () -> Unit = {},
     onRetrySuggestions: () -> Unit = {},
     onOpenSuggestions: () -> Unit = {},
+    onOpenComments: () -> Unit = {},
+    onManageMerged: (() -> Unit)? = null,
+    mergedCount: Int = 0,
     onGenreClick: ((String) -> Unit)? = null,
     onGenreLongClick: ((String) -> Unit)? = null,
     onGenresSearch: ((List<String>) -> Unit)? = null,
@@ -809,6 +812,12 @@ fun MangaScreenAuroraImpl(
                                         }
                                     }
                                 }
+                                Spacer(modifier = Modifier.height(12.dp))
+                                eu.kanade.presentation.entries.components.EntrySecondaryPillsRow(
+                                    onOpenComments = onOpenComments,
+                                    onManageMerged = onManageMerged,
+                                    mergedCount = mergedCount,
+                                )
                                 Spacer(modifier = Modifier.height(24.dp))
                             }
                         }

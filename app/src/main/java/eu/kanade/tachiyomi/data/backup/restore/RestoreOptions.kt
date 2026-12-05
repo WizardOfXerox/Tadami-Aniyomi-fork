@@ -11,6 +11,7 @@ data class RestoreOptions(
     val restoreManga: Boolean = true,
     val restoreAnime: Boolean = true,
     val restoreNovel: Boolean = true,
+    val history: Boolean = true,
     val categories: Boolean = true,
     val appSettings: Boolean = true,
     val extensionRepoSettings: Boolean = true,
@@ -56,11 +57,13 @@ data class RestoreOptions(
         reelsFavorites,
         discoveryData,
         reelsFollows,
+        history,
     )
 
     fun canRestore(): Boolean {
         if (libraryEntries && !hasAnySelectedLibraryType()) return false
         return libraryEntries ||
+            history ||
             categories ||
             appSettings ||
             extensionRepoSettings ||
@@ -98,6 +101,11 @@ data class RestoreOptions(
                 getter = RestoreOptions::restoreNovel,
                 setter = { options, enabled -> options.copy(restoreNovel = enabled) },
                 enabled = { it.libraryEntries },
+            ),
+            Entry(
+                label = MR.strings.history,
+                getter = RestoreOptions::history,
+                setter = { options, enabled -> options.copy(history = enabled) },
             ),
             Entry(
                 label = MR.strings.categories,
@@ -173,6 +181,7 @@ data class RestoreOptions(
             reelsFavorites = array.getOrNull(13) ?: true,
             discoveryData = array.getOrNull(14) ?: true,
             reelsFollows = array.getOrNull(15) ?: true,
+            history = array.getOrNull(16) ?: true,
         )
     }
 

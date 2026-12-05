@@ -64,4 +64,16 @@ class NovelLibraryAuroraDisplaySpecTest {
         comfortable.useCompactGridEntryStyle shouldBe false
         comfortable.gridCardAspectRatio shouldBe 0.66f
     }
+
+    @Test
+    fun `staggered grid preserves columns and shows metadata`() {
+        val staggered = resolveNovelLibraryAuroraDisplaySpec(
+            displayMode = LibraryDisplayMode.StaggeredGrid,
+            columns = 3,
+        )
+
+        staggered.isList shouldBe false
+        staggered.fixedColumns shouldBe 3
+        staggered.showMetadata shouldBe true
+    }
 }

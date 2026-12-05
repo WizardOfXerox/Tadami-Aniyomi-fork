@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +71,8 @@ object CommonEntryItemDefaults {
     @Suppress("ConstPropertyName")
     const val BrowseFavoriteCoverAlpha = 0.34f
 }
+
+val LocalPanoramaCoverMode = compositionLocalOf { false }
 
 private val ContinueViewingButtonSizeSmall = 28.dp
 private val ContinueViewingButtonSizeLarge = 32.dp
@@ -144,6 +147,7 @@ fun EntryCompactGridItem(
                             .alpha(if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha),
                         data = coverData,
                         errorPainter = errorPainter,
+                        overrideRatio = if (LocalPanoramaCoverMode.current) 1.6f else null,
                     )
                 }
             },
@@ -266,6 +270,7 @@ fun EntryComfortableGridItem(
                                 .alpha(if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha),
                             data = coverData,
                             errorPainter = errorPainter,
+                            overrideRatio = if (LocalPanoramaCoverMode.current) 1.6f else null,
                         )
                     }
                 },

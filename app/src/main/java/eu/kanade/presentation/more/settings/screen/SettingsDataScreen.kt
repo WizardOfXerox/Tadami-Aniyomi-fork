@@ -39,6 +39,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +57,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
@@ -97,6 +99,7 @@ import eu.kanade.tachiyomi.data.sync.SyncManager
 import eu.kanade.tachiyomi.data.sync.service.GoogleDriveService
 import eu.kanade.tachiyomi.data.sync.service.GoogleDriveSyncService
 import eu.kanade.tachiyomi.data.sync.service.SyncJob
+import eu.kanade.tachiyomi.data.sync.service.WebDavSyncService
 import eu.kanade.tachiyomi.ui.storage.StorageTab
 import eu.kanade.tachiyomi.util.system.DeviceUtil
 import eu.kanade.tachiyomi.util.system.toast
@@ -829,11 +832,22 @@ object SettingsDataScreen : SearchableSettings {
         val googleDriveRefreshToken by syncPreferences.googleDriveRefreshToken().collectAsState()
         val googleDriveEmail by syncPreferences.googleDriveEmail().collectAsState()
         val isSignedIn = googleDriveAccessToken.isNotBlank() && googleDriveRefreshToken.isNotBlank()
+        val webDavServerUrl by syncPreferences.webDavServerUrl().collectAsState()
+        val webDavRemotePath by syncPreferences.webDavRemotePath().collectAsState()
+        val webDavUsername by syncPreferences.webDavUsername().collectAsState()
+        val webDavPassword by syncPreferences.webDavPassword().collectAsState()
+        val isWebDavConfigured = webDavServerUrl.isNotBlank()
         val cloudSyncEnabledPref = syncPreferences.cloudSyncEnabled()
         val syncService by syncPreferences.syncService().collectAsState()
         val lastSyncTimestamp by syncPreferences.lastSyncTimestamp().collectAsState()
+        val isActiveProviderConfigured = when (syncService) {
+            SyncPreferences.SYNC_SERVICE_GOOGLE_DRIVE -> isSignedIn
+            SyncPreferences.SYNC_SERVICE_WEBDAV -> isWebDavConfigured
+            else -> false
+        }
 
         var showPurgeDialog by remember { mutableStateOf(false) }
+        var showWebDavDialog by remember { mutableStateOf(false) }
 
         // Sign in launcher
         val signInLauncher = rememberLauncherForActivityResult(
@@ -848,19 +862,40 @@ object SettingsDataScreen : SearchableSettings {
                 showPurgeDialog = false
                 scope.launchNonCancellable {
                     try {
-                        val status = GoogleDriveSyncService(context).deleteSyncDataFromGoogleDrive()
-                        withUIContext {
-                            when (status) {
-                                GoogleDriveSyncService.DeleteSyncDataStatus.SUCCESS -> {
-                                    context.toast(AYMR.strings.google_drive_sync_data_purged)
+                        if (syncService == SyncPreferences.SYNC_SERVICE_WEBDAV ||
+                            (!isSignedIn && isWebDavConfigured)
+                        ) {
+                            val status = WebDavSyncService(context).deleteRemoteSyncData()
+                            withUIContext {
+                                when (status) {
+                                    WebDavSyncService.DeleteStatus.SUCCESS -> {
+                                        context.toast(AYMR.strings.webdav_sync_data_purged)
+                                    }
+                                    WebDavSyncService.DeleteStatus.NO_FILES -> {
+                                        context.toast(AYMR.strings.webdav_sync_data_not_found)
+                                    }
+                                    WebDavSyncService.DeleteStatus.NOT_CONFIGURED,
+                                    WebDavSyncService.DeleteStatus.ERROR,
+                                    -> {
+                                        context.toast(AYMR.strings.webdav_sync_data_purge_error)
+                                    }
                                 }
-                                GoogleDriveSyncService.DeleteSyncDataStatus.NO_FILES -> {
-                                    context.toast(AYMR.strings.google_drive_sync_data_not_found)
-                                }
-                                GoogleDriveSyncService.DeleteSyncDataStatus.NOT_INITIALIZED,
-                                GoogleDriveSyncService.DeleteSyncDataStatus.ERROR,
-                                -> {
-                                    context.toast(AYMR.strings.google_drive_sync_data_purge_error)
+                            }
+                        } else {
+                            val status = GoogleDriveSyncService(context).deleteSyncDataFromGoogleDrive()
+                            withUIContext {
+                                when (status) {
+                                    GoogleDriveSyncService.DeleteSyncDataStatus.SUCCESS -> {
+                                        context.toast(AYMR.strings.google_drive_sync_data_purged)
+                                    }
+                                    GoogleDriveSyncService.DeleteSyncDataStatus.NO_FILES -> {
+                                        context.toast(AYMR.strings.google_drive_sync_data_not_found)
+                                    }
+                                    GoogleDriveSyncService.DeleteSyncDataStatus.NOT_INITIALIZED,
+                                    GoogleDriveSyncService.DeleteSyncDataStatus.ERROR,
+                                    -> {
+                                        context.toast(AYMR.strings.google_drive_sync_data_purge_error)
+                                    }
                                 }
                             }
                         }
@@ -961,6 +996,144 @@ object SettingsDataScreen : SearchableSettings {
             }
         }
 
+        if (showWebDavDialog) {
+            var urlInput by remember(webDavServerUrl) { mutableStateOf(webDavServerUrl) }
+            var pathInput by remember(webDavRemotePath) { mutableStateOf(webDavRemotePath.ifBlank { "/Tadami" }) }
+            var userInput by remember(webDavUsername) { mutableStateOf(webDavUsername) }
+            var passInput by remember(webDavPassword) { mutableStateOf(webDavPassword) }
+            var isTesting by remember { mutableStateOf(false) }
+
+            val saveWebDavConfig = {
+                val trimmedUrl = urlInput.trim()
+                val normalizedPath = pathInput.trim().ifBlank { "/Tadami" }
+                syncPreferences.webDavServerUrl().set(trimmedUrl)
+                syncPreferences.webDavRemotePath().set(normalizedPath)
+                syncPreferences.webDavUsername().set(userInput.trim())
+                syncPreferences.webDavPassword().set(passInput)
+                if (trimmedUrl.isNotBlank()) {
+                    syncPreferences.syncService().set(SyncPreferences.SYNC_SERVICE_WEBDAV)
+                    cloudSyncEnabledPref.set(true)
+                    SyncJob.setupTask(context)
+                } else if (syncService == SyncPreferences.SYNC_SERVICE_WEBDAV) {
+                    syncPreferences.syncService().set(SyncPreferences.SYNC_SERVICE_NONE)
+                    cloudSyncEnabledPref.set(false)
+                    SyncJob.setupTask(context, 0)
+                }
+            }
+
+            val testWebDavConnection = {
+                if (!isTesting) {
+                    isTesting = true
+                    syncPreferences.webDavServerUrl().set(urlInput.trim())
+                    syncPreferences.webDavRemotePath().set(pathInput.trim().ifBlank { "/Tadami" })
+                    syncPreferences.webDavUsername().set(userInput.trim())
+                    syncPreferences.webDavPassword().set(passInput)
+                    scope.launchNonCancellable {
+                        val result = WebDavSyncService(context).testConnection()
+                        withUIContext {
+                            isTesting = false
+                            result.fold(
+                                onSuccess = {
+                                    context.toast(AYMR.strings.webdav_connection_ok)
+                                },
+                                onFailure = { err ->
+                                    context.toast(
+                                        context.stringResource(
+                                            AYMR.strings.webdav_connection_failed,
+                                            err.message ?: "Unknown error",
+                                        ),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            val webDavForm: @Composable () -> Unit = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = urlInput,
+                        onValueChange = { urlInput = it },
+                        label = { Text(stringResource(AYMR.strings.webdav_server_url)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = pathInput,
+                        onValueChange = { pathInput = it },
+                        label = { Text(stringResource(AYMR.strings.webdav_remote_path)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = userInput,
+                        onValueChange = { userInput = it },
+                        label = { Text(stringResource(AYMR.strings.webdav_username)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = passInput,
+                        onValueChange = { passInput = it },
+                        label = { Text(stringResource(AYMR.strings.webdav_password)) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(
+                        onClick = { testWebDavConnection() },
+                        enabled = urlInput.isNotBlank() && !isTesting,
+                    ) {
+                        Text(stringResource(AYMR.strings.webdav_test_connection))
+                    }
+                }
+            }
+
+            if (LocalSettingsUiStyle.current == SettingsUiStyle.Aurora) {
+                AuroraFrostDialog(
+                    onDismiss = { showWebDavDialog = false },
+                    title = stringResource(AYMR.strings.webdav_sync),
+                    footer = {
+                        AuroraFrostCancel(
+                            label = stringResource(MR.strings.action_cancel),
+                            onClick = { showWebDavDialog = false },
+                        )
+                        AuroraFrostConfirm(
+                            label = stringResource(MR.strings.action_save),
+                            onClick = {
+                                saveWebDavConfig()
+                                showWebDavDialog = false
+                            },
+                        )
+                    },
+                ) {
+                    webDavForm()
+                }
+            } else {
+                AlertDialog(
+                    onDismissRequest = { showWebDavDialog = false },
+                    title = { Text(stringResource(AYMR.strings.webdav_sync)) },
+                    text = { webDavForm() },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                saveWebDavConfig()
+                                showWebDavDialog = false
+                            },
+                        ) {
+                            Text(stringResource(MR.strings.action_save))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showWebDavDialog = false }) {
+                            Text(stringResource(MR.strings.action_cancel))
+                        }
+                    },
+                )
+            }
+        }
+
         return Preference.PreferenceGroup(
             title = stringResource(AYMR.strings.cloud_sync),
             preferenceItems = persistentListOf(
@@ -1011,20 +1184,99 @@ object SettingsDataScreen : SearchableSettings {
                     },
                 ),
 
+                // WebDAV / Nextcloud config
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(AYMR.strings.webdav_sync),
+                    subtitle = if (isWebDavConfigured) {
+                        stringResource(AYMR.strings.webdav_connected, webDavServerUrl)
+                    } else {
+                        stringResource(AYMR.strings.webdav_not_configured)
+                    },
+                    icon = Icons.Outlined.Cloud,
+                    onClick = {
+                        showWebDavDialog = true
+                    },
+                    widget = if (isWebDavConfigured) {
+                        {
+                            TextButton(
+                                onClick = {
+                                    syncPreferences.clearWebDavConfig()
+                                    if (syncService == SyncPreferences.SYNC_SERVICE_WEBDAV) {
+                                        syncPreferences.syncService().set(SyncPreferences.SYNC_SERVICE_NONE)
+                                        cloudSyncEnabledPref.set(false)
+                                        SyncJob.setupTask(context, 0)
+                                    }
+                                },
+                            ) {
+                                Text(stringResource(MR.strings.action_reset))
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                ),
+
+                // Active Sync Provider selection
+                Preference.PreferenceItem.ListPreference(
+                    preference = syncPreferences.syncService(),
+                    entries = persistentMapOf(
+                        SyncPreferences.SYNC_SERVICE_NONE to stringResource(MR.strings.off),
+                        SyncPreferences.SYNC_SERVICE_GOOGLE_DRIVE to stringResource(AYMR.strings.google_drive),
+                        SyncPreferences.SYNC_SERVICE_WEBDAV to stringResource(AYMR.strings.webdav_sync),
+                    ),
+                    title = stringResource(AYMR.strings.pref_sync_provider),
+                    icon = Icons.Outlined.Backup,
+                    onValueChanged = { selected ->
+                        when (selected) {
+                            SyncPreferences.SYNC_SERVICE_GOOGLE_DRIVE -> {
+                                if (!isSignedIn) {
+                                    context.toast(AYMR.strings.google_drive_not_signed_in)
+                                    false
+                                } else {
+                                    cloudSyncEnabledPref.set(true)
+                                    SyncJob.setupTask(context)
+                                    true
+                                }
+                            }
+                            SyncPreferences.SYNC_SERVICE_WEBDAV -> {
+                                if (!isWebDavConfigured) {
+                                    showWebDavDialog = true
+                                    false
+                                } else {
+                                    cloudSyncEnabledPref.set(true)
+                                    SyncJob.setupTask(context)
+                                    true
+                                }
+                            }
+                            else -> {
+                                cloudSyncEnabledPref.set(false)
+                                SyncJob.setupTask(context, 0)
+                                true
+                            }
+                        }
+                    },
+                ),
+
                 // Enable/disable sync toggle
                 Preference.PreferenceItem.SwitchPreference(
                     preference = cloudSyncEnabledPref,
                     title = stringResource(AYMR.strings.pref_cloud_sync),
-                    subtitle = if (syncService == SyncPreferences.SYNC_SERVICE_GOOGLE_DRIVE) {
-                        stringResource(MR.strings.on)
-                    } else {
-                        stringResource(MR.strings.off)
+                    subtitle = when (syncService) {
+                        SyncPreferences.SYNC_SERVICE_GOOGLE_DRIVE -> stringResource(AYMR.strings.google_drive)
+                        SyncPreferences.SYNC_SERVICE_WEBDAV -> stringResource(AYMR.strings.webdav_sync)
+                        else -> stringResource(MR.strings.off)
                     },
                     icon = Icons.Outlined.Backup,
-                    enabled = isSignedIn,
+                    enabled = isSignedIn || isWebDavConfigured,
                     onValueChanged = { enabled ->
                         if (enabled) {
-                            syncPreferences.syncService().set(SyncPreferences.SYNC_SERVICE_GOOGLE_DRIVE)
+                            val targetService = when {
+                                syncService != SyncPreferences.SYNC_SERVICE_NONE -> syncService
+                                isSignedIn -> SyncPreferences.SYNC_SERVICE_GOOGLE_DRIVE
+                                isWebDavConfigured -> SyncPreferences.SYNC_SERVICE_WEBDAV
+                                else -> SyncPreferences.SYNC_SERVICE_NONE
+                            }
+                            syncPreferences.syncService().set(targetService)
                             SyncJob.setupTask(context)
                         } else {
                             syncPreferences.syncService().set(SyncPreferences.SYNC_SERVICE_NONE)
@@ -1047,7 +1299,7 @@ object SettingsDataScreen : SearchableSettings {
                     ),
                     title = stringResource(AYMR.strings.pref_sync_interval),
                     icon = Icons.Outlined.Sync,
-                    enabled = isSignedIn && syncService == SyncPreferences.SYNC_SERVICE_GOOGLE_DRIVE,
+                    enabled = isActiveProviderConfigured,
                     onValueChanged = {
                         SyncJob.setupTask(context, it)
                         true
@@ -1059,7 +1311,7 @@ object SettingsDataScreen : SearchableSettings {
                     title = stringResource(AYMR.strings.pref_cloud_sync_options),
                     subtitle = stringResource(AYMR.strings.pref_cloud_sync_options_summary),
                     icon = Icons.Outlined.Settings,
-                    enabled = isSignedIn && syncService == SyncPreferences.SYNC_SERVICE_GOOGLE_DRIVE,
+                    enabled = isActiveProviderConfigured,
                     onClick = {
                         navigator.push(CloudSyncOptionsScreen())
                     },
@@ -1074,7 +1326,7 @@ object SettingsDataScreen : SearchableSettings {
                         stringResource(AYMR.strings.never)
                     },
                     icon = Icons.Outlined.Sync,
-                    enabled = isSignedIn && syncService == SyncPreferences.SYNC_SERVICE_GOOGLE_DRIVE,
+                    enabled = isActiveProviderConfigured,
                     onClick = {
                         context.toast(AYMR.strings.pref_sync_started)
                         scope.launchNonCancellable {
@@ -1103,9 +1355,9 @@ object SettingsDataScreen : SearchableSettings {
 
                 // Delete sync data
                 Preference.PreferenceItem.TextPreference(
-                    title = stringResource(AYMR.strings.pref_google_drive_purge_sync_data),
+                    title = stringResource(AYMR.strings.pref_purge_sync_data),
                     icon = Icons.Outlined.Delete,
-                    enabled = isSignedIn,
+                    enabled = isSignedIn || isWebDavConfigured,
                     onClick = {
                         showPurgeDialog = true
                     },

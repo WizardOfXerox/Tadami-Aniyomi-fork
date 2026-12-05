@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.entries.anime
 
 import android.content.Context
+import tachiyomi.domain.entries.anime.model.asAnimeCover
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -126,6 +127,8 @@ class AnimeScreen(
         val isAnimeHttpSource = remember { successState.source is AnimeHttpSource }
         var showNotesDialog by remember { mutableStateOf(false) }
         var showEditMetadataSheet by remember { mutableStateOf(false) }
+        var showCommentsSheet by remember { mutableStateOf(false) }
+        var showMergedSourcesDialog by remember { mutableStateOf(false) }
 
         LaunchedEffect(successState.anime, screenModel.source) {
             if (isAnimeHttpSource) {
@@ -139,8 +142,12 @@ class AnimeScreen(
             }
         }
 
-        AnimeScreen(
-            state = successState,
+        eu.kanade.presentation.theme.DynamicCoverThemeOverlay(
+            coverData = successState.anime.asAnimeCover(),
+            cacheKey = "anime:${successState.anime.id}:${successState.anime.coverLastModified}",
+        ) {
+            AnimeScreen(
+                state = successState,
             snackbarHostState = screenModel.snackbarHostState,
             nextUpdate = successState.anime.expectedNextUpdate,
             isTabletUi = isTabletUi(),
@@ -284,6 +291,9 @@ class AnimeScreen(
             }.takeIf { it.isNotBlank() },
             onRetryMetadata = screenModel::retryMetadataLoad,
             onRetrySuggestions = screenModel::retrySuggestions,
+            onOpenComments = { showCommentsSheet = true },
+            onManageMerged = { showMergedSourcesDialog = true },
+            mergedCount = successState.mergedReferences.size,
             onOpenSuggestions = {
                 val seed = screenModel.getSuggestionSeed()
                     ?: eu.kanade.tachiyomi.data.suggestions.SuggestionSeed(
@@ -303,6 +313,7 @@ class AnimeScreen(
                 )
             },
         )
+        }
 
         val onDismissRequest = {
             screenModel.dismissDialog()
@@ -314,6 +325,7 @@ class AnimeScreen(
         when (val dialog = successState.dialog) {
             null -> {}
             is AnimeScreenModel.Dialog.ChangeCategory -> {
+                val createCategory = eu.kanade.presentation.category.components.rememberAnimeCategoryCreator()
                 ChangeCategoryDialog(
                     initialSelection = dialog.initialSelection,
                     onDismissRequest = onDismissRequest,
@@ -321,6 +333,7 @@ class AnimeScreen(
                     onConfirm = { include, _ ->
                         screenModel.moveAnimeToCategoriesAndAddToLibrary(dialog.anime, include)
                     },
+                    onCreateCategory = createCategory,
                 )
             }
             is AnimeScreenModel.Dialog.DeleteEpisodes -> {
@@ -511,6 +524,25 @@ class AnimeScreen(
                 deleted = progress.deleted,
                 total = progress.total,
                 onHide = screenModel::hideDeletionProgress,
+            )
+        }
+
+        if (showCommentsSheet) {
+            eu.kanade.presentation.entries.components.EntryCommentsSheet(
+                title = successState.anime.displayTitle,
+                mediaKind = eu.kanade.tachiyomi.data.comments.CommentMediaKind.ANIME,
+                onDismissRequest = { showCommentsSheet = false },
+            )
+        }
+
+        if (showMergedSourcesDialog) {
+            eu.kanade.presentation.entries.components.ManageMergedSourcesDialog(
+                initialQuery = successState.anime.displayTitle,
+                mergedReferences = successState.mergedReferences,
+                onSearchCandidates = { q -> screenModel.searchMergedCandidates(q) },
+                onAddMergedCandidate = { c -> screenModel.addMergedCandidate(c) },
+                onRemoveMergedReference = screenModel::removeMergedReference,
+                onDismissRequest = { showMergedSourcesDialog = false },
             )
         }
 

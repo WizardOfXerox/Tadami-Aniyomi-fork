@@ -1,3 +1,3 @@
 package eu.kanade.presentation.library
 
-internal const val AURORA_LARGE_GRID_PERFORMANCE_THRESHOLD = 500
+internal const val AURORA_LARGE_GRID_PERFORMANCE_THRESHOLD = 40

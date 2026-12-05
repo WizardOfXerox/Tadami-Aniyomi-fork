@@ -53,7 +53,6 @@ fun SeriesStackedCoverCard(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .fillMaxSize()
-                    .shadow(8.dp, RoundedCornerShape(4.dp))
                     .clip(RoundedCornerShape(4.dp)),
             )
         }
@@ -76,7 +75,6 @@ private fun BoxScope.SideCover(
             .offset(x = xOffset)
             .rotate(rotation)
             .graphicsLayer { this.alpha = alpha }
-            .shadow(2.dp, RoundedCornerShape(4.dp))
             .clip(RoundedCornerShape(4.dp)),
     )
 }

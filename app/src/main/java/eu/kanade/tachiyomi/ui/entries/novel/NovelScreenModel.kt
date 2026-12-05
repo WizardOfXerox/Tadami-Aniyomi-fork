@@ -105,6 +105,8 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
@@ -268,6 +270,8 @@ class NovelScreenModel(
     private val activityDataRepository: ActivityDataRepository = Injekt.get(),
     private val suggestionCoordinator: SuggestionCoordinator = Injekt.get(),
     private val sourcePreferences: SourcePreferences = Injekt.get(),
+    private val mergedRepository: eu.kanade.domain.entries.merged.NovelMergedRepository = Injekt.get(),
+    private val mergedCoordinator: eu.kanade.domain.entries.merged.MergedEntryCoordinator = Injekt.get(),
     val snackbarHostState: SnackbarHostState = SnackbarHostState(),
     private val translationProfiles: TranslationProfileRepository? = runCatching {
         Injekt.get<NovelDatabaseHandler>()
@@ -389,12 +393,35 @@ class NovelScreenModel(
         }
 
         screenModelScope.launchIO {
-            getNovelWithChapters.subscribe(novelId, applyScanlatorFilter = true)
+            val mergedDataFlow = mergedRepository.subscribe(novelId)
+                .flatMapLatest { refs ->
+                    if (refs.isEmpty()) {
+                        flowOf(
+                            Triple(refs, emptyMap<Long, Novel>(), emptyList<NovelChapter>()),
+                        )
+                    } else {
+                        val mergedNovels = refs.mapNotNull { ref -> novelRepository.getNovelById(ref.entryId) }
+                            .associateBy { it.id }
+                        val chFlows = refs.map { ref ->
+                            novelChapterRepository.getChapterByNovelIdAsFlow(ref.entryId, false)
+                        }
+                        combine(chFlows) { lists ->
+                            Triple(refs, mergedNovels, lists.flatMap { it.toList() })
+                        }
+                    }
+                }
+            combine(
+                getNovelWithChapters.subscribe(novelId, applyScanlatorFilter = true),
+                mergedDataFlow,
+            ) { (novel, chapters), (mergedRefs, mergedNovels, mergedChapters) ->
+                Triple(novel, chapters + mergedChapters, mergedRefs to mergedNovels)
+            }
                 .distinctUntilChanged()
                 // collect, not collectLatest: the follow-up side effects (syncDownloadedState /
                 // refreshChapterActionStatesAsync) must not be cancelled by a fast burst of DB
                 // emissions. The body itself is cheap (guarded state copy + job restarts).
-                .collect { (novel, chapters) ->
+                .collect { (novel, chapters, mergedPair) ->
+                    val (mergedRefs, mergedNovels) = mergedPair
                     logcat(LogPriority.DEBUG) {
                         "Novel chapters flow emission id=${novel.id} source=${novel.source} " +
                             "count=${chapters.size}"
@@ -427,6 +454,8 @@ class NovelScreenModel(
                             } else {
                                 emptySet()
                             },
+                            mergedReferences = mergedCoordinator.toNovelDisplayItems(mergedRefs),
+                            mergedEntryMap = mergedNovels,
                         )
                     }
                     if (metadataChanged) {
@@ -1959,6 +1988,7 @@ class NovelScreenModel(
                             if (refreshChapters) {
                                 runCatching {
                                     fetchChaptersFromSource(state, manualFetch)
+                                    mergedCoordinator.refreshMergedNovel(novelId)
                                 }.onFailure { error ->
                                     handleRefreshError(error, state)
                                 }
@@ -2727,7 +2757,8 @@ class NovelScreenModel(
 
         if (chapterId in state.downloadedChapterIds) {
             screenModelScope.launchIO {
-                novelDownloadManager.deleteChapter(state.novel, chapterId)
+                val owner = state.mergedEntryMap[chapter.novelId] ?: state.novel
+                novelDownloadManager.deleteChapter(owner, chapterId)
                 updateSuccessState {
                     it.copy(downloadedChapterIds = it.downloadedChapterIds - chapterId)
                 }
@@ -2736,15 +2767,17 @@ class NovelScreenModel(
         }
 
         if (chapterId in state.downloadingChapterIds) {
+            val ownerId = state.mergedEntryMap[chapter.novelId]?.id ?: state.novel.id
             NovelDownloadQueueManager.cancelTask(
-                novelId = state.novel.id,
+                novelId = ownerId,
                 chapterId = chapterId,
             )
             return
         }
 
         screenModelScope.launchIO {
-            val added = enqueueOriginal(state.novel, listOf(chapter))
+            val owner = state.mergedEntryMap[chapter.novelId] ?: state.novel
+            val added = enqueueOriginal(owner, listOf(chapter))
             notifyQueueStarted(added)
             // ponytail: queue state already updates the download icons; avoid an immediate SAF scan.
             syncDownloadedState(deferFilesystemFallback = true)
@@ -2759,7 +2792,11 @@ class NovelScreenModel(
         if (selectedChapters.isEmpty()) return
 
         screenModelScope.launchIO {
-            val added = enqueueOriginal(state.novel, selectedChapters)
+            var added = 0
+            selectedChapters.groupBy { it.novelId }.forEach { (ownerId, group) ->
+                val owner = state.mergedEntryMap[ownerId] ?: state.novel
+                added += enqueueOriginal(owner, group)
+            }
             notifyQueueStarted(added)
             toggleAllSelection(false)
             // ponytail: queue state already updates the download icons; avoid an immediate SAF scan.
@@ -3410,6 +3447,28 @@ class NovelScreenModel(
         data object FullCover : Dialog
     }
 
+    suspend fun searchMergedCandidates(
+        query: String,
+    ): List<eu.kanade.presentation.entries.components.MergedSourceCandidate> {
+        val state = successState ?: return emptyList()
+        return mergedCoordinator.searchNovelCandidates(
+            query = query,
+            excludeSourceId = state.novel.source,
+            excludeEntryUrl = state.novel.url,
+        )
+    }
+
+    suspend fun addMergedCandidate(candidate: eu.kanade.presentation.entries.components.MergedSourceCandidate) {
+        val state = successState ?: return
+        mergedCoordinator.addMergedNovel(state.novel.id, candidate)
+    }
+
+    fun removeMergedReference(refId: Long) {
+        screenModelScope.launchIO {
+            mergedRepository.deleteById(refId)
+        }
+    }
+
     sealed interface State {
         @Immutable
         data object Loading : State
@@ -3458,6 +3517,8 @@ class NovelScreenModel(
             val bookMissingChapterCount: Int? = null,
             val deletionProgress: ChapterDeletionProgress? = null,
             val chapterSearchQuery: String = "",
+            val mergedReferences: List<eu.kanade.presentation.entries.components.MergedReferenceDisplayItem> = emptyList(),
+            val mergedEntryMap: Map<Long, Novel> = emptyMap(),
         ) : State {
             /**
              * True when the compiled book was built from a different chapter set than the title

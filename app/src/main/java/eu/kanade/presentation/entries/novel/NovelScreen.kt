@@ -187,6 +187,9 @@ fun NovelScreen(
     onSaveScrollPosition: (Int, Int) -> Unit = { _, _ -> },
     onRetrySuggestions: () -> Unit = {},
     onOpenSuggestions: () -> Unit = {},
+    onOpenComments: () -> Unit = {},
+    onManageMerged: (() -> Unit)? = null,
+    mergedCount: Int = 0,
     onMakeBookClicked: (() -> Unit)? = null,
     onAppendBookClicked: (() -> Unit)? = null,
     onDeleteBookSourceChaptersClicked: (() -> Unit)? = null,
@@ -290,6 +293,9 @@ fun NovelScreen(
             onToggleAutoJumpToNext = onToggleAutoJumpToNext,
             onRetrySuggestions = onRetrySuggestions,
             onOpenSuggestions = onOpenSuggestions,
+            onOpenComments = onOpenComments,
+            onManageMerged = onManageMerged,
+            mergedCount = mergedCount,
             onMakeBookClicked = onMakeBookClicked,
             onAppendBookClicked = onAppendBookClicked,
             onDeleteBookSourceChaptersClicked = onDeleteBookSourceChaptersClicked,
@@ -949,6 +955,15 @@ fun NovelScreen(
                             }
                         }
                     }
+                }
+
+                item(key = "secondary_pills_row") {
+                    eu.kanade.presentation.entries.components.EntrySecondaryPillsRow(
+                        onOpenComments = onOpenComments,
+                        onManageMerged = onManageMerged,
+                        mergedCount = mergedCount,
+                        modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium, vertical = 6.dp),
+                    )
                 }
 
                 item(

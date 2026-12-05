@@ -196,6 +196,7 @@ class AnimeDownloader(
             .forEach {
                 it.status = AnimeDownload.State.ERROR
                 it.currentSpeedBytesPerSecond = 0L
+                it.activeConnections = 0
             }
 
         if (reason != null) {
@@ -222,6 +223,7 @@ class AnimeDownloader(
             .forEach {
                 it.status = AnimeDownload.State.QUEUE
                 it.currentSpeedBytesPerSecond = 0L
+                it.activeConnections = 0
             }
     }
 
@@ -235,6 +237,7 @@ class AnimeDownloader(
             .forEach {
                 it.status = AnimeDownload.State.QUEUE
                 it.currentSpeedBytesPerSecond = 0L
+                it.activeConnections = 0
             }
         notifier.onWarning(reason)
     }
@@ -244,7 +247,7 @@ class AnimeDownloader(
      */
     fun clearQueue() {
         cancelDownloaderJob()
-
+        queueState.value.forEach { cleanupTurboStaging(it) }
         internalClearQueue()
         notifier.dismissProgress()
     }
@@ -452,6 +455,23 @@ class AnimeDownloader(
 
             val filename = externalTempBaseName(download)
             tmpDir.findFile("${filename}_tmp.mkv")?.delete()
+            val hasRealVideoInTmp = ExternalDownloadVideoLocator.hasPlayableVideo(tmpDir)
+            if (isExternal && !hasRealVideoInTmp) {
+                // External downloaders (1DM, ADM, chooser) write outside Tadami's downloads dir.
+                // Clean up temporary handoff folders instead of creating empty ghost directories
+                // or falsely marking the episode as downloaded before a video exists.
+                tmpDir.delete()
+                if (animeDir.listFiles().isNullOrEmpty()) {
+                    animeDir.delete()
+                }
+                ExternalDownloadVideoLocator.invalidateCache()
+                download.status = AnimeDownload.State.NOT_DOWNLOADED
+                download.progress = 0
+                download.currentSpeedBytesPerSecond = 0L
+                removeFromQueue(download)
+                return
+            }
+
             val existingEpisodeDir = animeDir.findFile(episodeDirname)
             val episodeDir = if (existingEpisodeDir != null) {
                 tmpDir.delete()
@@ -460,7 +480,9 @@ class AnimeDownloader(
                 tmpDir.renameToOrCopy(episodeDirname)
             }
 
-            cache.addEpisode(episodeDirname, animeDir, download.anime)
+            if (ExternalDownloadVideoLocator.hasPlayableVideo(episodeDir)) {
+                cache.addEpisode(episodeDirname, animeDir, download.anime)
+            }
 
             DiskUtil.createNoMediaFile(episodeDir, context)
 
@@ -559,6 +581,17 @@ class AnimeDownloader(
         }
     }
 
+    private fun turboStagingDir(download: AnimeDownload): java.io.File {
+        return java.io.File(java.io.File(context.cacheDir, "turbo_downloads"), download.episode.id.toString())
+    }
+
+    private fun cleanupTurboStaging(download: AnimeDownload) {
+        runCatching { turboStagingDir(download).deleteRecursively() }
+        download.activeConnections = 0
+        download.partProgress = emptyList()
+        download.turboModeLabel = ""
+    }
+
     /**
      * Define a retry routine in order to accommodate some errors that can be raised
      *
@@ -571,19 +604,27 @@ class AnimeDownloader(
         tmpDir: UniFile,
         filename: String,
     ): UniFile {
-        // A retry always restarts the episode from 0% (the partial .tmp file is deleted below and
-        // HLS streams cannot be resumed), so retrying is only worth it for transient failures.
-        // Corrupt input fails at the exact same position every time, so retrying it just loops.
+        // Segmented downloads preserve checkpoints/parts across pause & retry when resumable
+        // mode is enabled, while transient errors fall back cleanly to single-stream FFmpeg.
         var tolerantMode = false
         return flow {
             tmpDir.findFile("$filename.tmp")?.delete()
             val videoFile = tmpDir.createFile("$filename.tmp")!!
             try {
                 if (!tryDownloadFromPersistentCache(download, videoFile)) {
-                    ffmpegDownload(download, tmpDir, videoFile, filename, tolerant = tolerantMode)
+                    if (!tryTurboDownload(download, tmpDir, videoFile, filename, tolerant = tolerantMode)) {
+                        download.activeConnections = 0
+                        download.partProgress = emptyList()
+                        download.turboModeLabel = ""
+                        ffmpegDownload(download, tmpDir, videoFile, filename, tolerant = tolerantMode)
+                    }
                 }
+                cleanupTurboStaging(download)
             } catch (e: Exception) {
                 videoFile.delete()
+                if (e !is CancellationException && !preferences.resumableVideoDownloads().get()) {
+                    cleanupTurboStaging(download)
+                }
                 throw e
             }
 
@@ -720,6 +761,87 @@ class AnimeDownloader(
         }
     }
 
+    private suspend fun tryTurboDownload(
+        download: AnimeDownload,
+        tmpDir: UniFile,
+        videoFile: UniFile,
+        filename: String,
+        tolerant: Boolean,
+    ): Boolean {
+        val video = download.video ?: return false
+        val headers = video.headers ?: download.source.headers
+        val stagingDir = turboStagingDir(download)
+        val speedLimitKiB = preferences.downloadSpeedLimit().get()
+        val resumable = preferences.resumableVideoDownloads().get()
+        val client = Injekt.get<NetworkHelper>().client
+
+        return try {
+            when {
+                eu.kanade.tachiyomi.data.download.anime.turbo.SegmentedDownloadPlanner.shouldUseSegmentedHttp(
+                    url = video.videoUrl,
+                    hasExternalAudio = video.audioTracks.isNotEmpty(),
+                    hasExternalSubtitles = video.subtitleTracks.isNotEmpty(),
+                    hasFfmpegStreamArgs = video.ffmpegStreamArgs.isNotEmpty(),
+                ) -> {
+                    val downloader = eu.kanade.tachiyomi.data.download.anime.turbo.HttpRangeSegmentedDownloader(
+                        client = client,
+                        telemetryEmitter = telemetryEmitter,
+                    )
+                    val payloadFile = downloader.download(
+                        download = download,
+                        url = video.videoUrl,
+                        headers = headers,
+                        stagingDir = stagingDir,
+                        connections = preferences.videoDownloadConnections().get(),
+                        speedLimitKiBPerSec = speedLimitKiB,
+                        resumable = resumable,
+                    )
+                    ffmpegDownload(
+                        download = download,
+                        tmpDir = tmpDir,
+                        videoFile = videoFile,
+                        filename = filename,
+                        tolerant = tolerant,
+                        overrideInputUrl = payloadFile.absolutePath,
+                    )
+                    true
+                }
+                eu.kanade.tachiyomi.data.download.anime.turbo.SegmentedDownloadPlanner.isHlsUrl(video.videoUrl) &&
+                    video.ffmpegStreamArgs.isEmpty() -> {
+                    val downloader = eu.kanade.tachiyomi.data.download.anime.turbo.HlsSegmentedDownloader(
+                        client = client,
+                        telemetryEmitter = telemetryEmitter,
+                    )
+                    val localPlaylist = downloader.downloadToLocalPlaylist(
+                        download = download,
+                        manifestUrl = video.videoUrl,
+                        headers = headers,
+                        stagingDir = stagingDir,
+                        concurrency = preferences.hlsSegmentConcurrency().get(),
+                        speedLimitKiBPerSec = speedLimitKiB,
+                        resumable = resumable,
+                    )
+                    ffmpegDownload(
+                        download = download,
+                        tmpDir = tmpDir,
+                        videoFile = videoFile,
+                        filename = filename,
+                        tolerant = tolerant,
+                        overrideInputUrl = localPlaylist.absolutePath,
+                        extraInputOptions = "-allowed_extensions ALL -protocol_whitelist file,crypto,data,http,https,tcp,tls",
+                    )
+                    true
+                }
+                else -> false
+            }
+        } catch (e: eu.kanade.tachiyomi.data.download.anime.turbo.FallbackToFFmpegException) {
+            logcat(LogPriority.INFO) {
+                "Turbo download falling back to standard FFmpeg for ${download.episode.name}: ${e.message}"
+            }
+            false
+        }
+    }
+
     // ffmpeg is always on safe mode
     private suspend fun ffmpegDownload(
         download: AnimeDownload,
@@ -727,6 +849,8 @@ class AnimeDownloader(
         videoFile: UniFile,
         filename: String,
         tolerant: Boolean = false,
+        overrideInputUrl: String? = null,
+        extraInputOptions: String = "",
     ) {
         val video = download.video!!
 
@@ -740,7 +864,14 @@ class AnimeDownloader(
         // Only our (de-duplicated) callback should write ffmpeg output to logcat, otherwise
         // ffmpeg-kit prints every single line itself and the throttling above has no effect.
         FFmpegKitConfig.setLogRedirectionStrategy(LogRedirectionStrategy.NEVER_PRINT_LOGS)
-        val ffmpegOptions = getFFmpegOptions(video, headerOptions, ffmpegFilename(), tolerant)
+        val ffmpegOptions = getFFmpegOptions(
+            video = video,
+            headerOptions = headerOptions,
+            ffmpegFilename = ffmpegFilename(),
+            tolerant = tolerant,
+            overrideInputUrl = overrideInputUrl,
+            extraInputOptions = extraInputOptions,
+        )
         val ffprobeCommand = { file: String, ffprobeHeaders: String? ->
             FFmpegKitConfig.parseArguments(
                 "${ffprobeHeaders?.plus(" ") ?: ""}-v quiet -show_entries " +
@@ -751,6 +882,7 @@ class AnimeDownloader(
         var duration = 0L
         var lastStatBytes = 0L
         var lastStatTimestampMs = 0L
+        val preRemuxProgress = download.progress
 
         // ffmpeg can emit the same warning many times per second (reconnects, HLS reloads, ...).
         // Printing each one floods logcat, so collapse consecutive duplicates into a counter.
@@ -777,6 +909,16 @@ class AnimeDownloader(
 
         val statCallback = StatisticsCallback { s ->
             val outTime = (s.time / 1000.0).toLong()
+            if (overrideInputUrl != null) {
+                val remuxProgress = if (duration != 0L && outTime > 0L) {
+                    (95 + (5 * outTime / duration).toInt()).coerceIn(preRemuxProgress, 99)
+                } else {
+                    maxOf(preRemuxProgress, 96)
+                }
+                download.progress = remuxProgress
+                return@StatisticsCallback
+            }
+
             val bytesDownloaded = s.size
             val now = System.currentTimeMillis()
 
@@ -814,7 +956,9 @@ class AnimeDownloader(
         // A failing ffprobe only means we cannot show a percentage; it must never abort the
         // download itself (common for HLS playlists and streams without a declared duration).
         duration = try {
-            getDuration(ffprobeCommand(video.videoUrl, headerOptions))?.toLong() ?: 0L
+            val probeUrl = overrideInputUrl ?: video.videoUrl
+            val probeHeaders = if (overrideInputUrl == null) headerOptions else null
+            getDuration(ffprobeCommand(probeUrl, probeHeaders))?.toLong() ?: 0L
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             logcat(LogPriority.WARN, e) { "Could not probe duration for ${download.episode.name}" }
@@ -903,6 +1047,8 @@ class AnimeDownloader(
         headerOptions: String,
         ffmpegFilename: String,
         tolerant: Boolean = false,
+        overrideInputUrl: String? = null,
+        extraInputOptions: String = "",
     ): Array<String> {
         fun formatInputs(tracks: List<Track>) = tracks.joinToString(" ", postfix = " ") {
             buildList {
@@ -938,10 +1084,15 @@ class AnimeDownloader(
             "-$key \"$value\""
         }
 
+        val effectiveVideoUrl = overrideInputUrl ?: video.videoUrl
+        val isLocalOverride = overrideInputUrl != null
         val videoInput = buildList {
-            if (video.videoUrl.startsWith("http")) {
+            if (!isLocalOverride && effectiveVideoUrl.startsWith("http")) {
                 add(headerOptions)
-                networkResilienceOptions(video.videoUrl).takeIf(String::isNotBlank)?.let(::add)
+                networkResilienceOptions(effectiveVideoUrl).takeIf(String::isNotBlank)?.let(::add)
+            }
+            if (extraInputOptions.isNotBlank()) {
+                add(extraInputOptions)
             }
             if (tolerant) {
                 // Second-chance pass: drop corrupt packets instead of aborting the whole download
@@ -951,7 +1102,7 @@ class AnimeDownloader(
             }
             add(sourceStreamOptions)
             add("-i")
-            add("\"${video.videoUrl}\"")
+            add("\"$effectiveVideoUrl\"")
         }.joinToString(" ")
 
         val command = listOf(
@@ -1179,10 +1330,12 @@ class AnimeDownloader(
 
     fun removeFromQueue(episodes: List<Episode>) {
         val episodeIds = episodes.map { it.id }
+        queueState.value.filter { it.episode.id in episodeIds }.forEach { cleanupTurboStaging(it) }
         removeFromQueueIf { it.episode.id in episodeIds }
     }
 
     fun removeFromQueue(anime: Anime) {
+        queueState.value.filter { it.anime.id == anime.id }.forEach { cleanupTurboStaging(it) }
         removeFromQueueIf { it.anime.id == anime.id }
     }
 

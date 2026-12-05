@@ -321,3 +321,11 @@ internal fun groupPagesForDoublePage(
     }
     return result
 }
+
+internal fun indexOfPageOrJoined(items: List<Any>, page: ReaderPage): Int {
+    val direct = items.indexOf(page)
+    if (direct != -1) return direct
+    return items.indexOfFirst {
+        it is JoinedReaderPage && (it.firstPage === page || it.secondPage === page)
+    }
+}

@@ -86,6 +86,18 @@ class AniyomiMPVView(context: Context, attributes: AttributeSet) : BaseMPVView(c
     val videoH: Int?
         get() = getPropertyInt("video-params/h")
 
+    val videoCodec: String?
+        get() = getPropertyString("video-codec")
+
+    val audioCodec: String?
+        get() = getPropertyString("audio-codec-name")
+
+    val audioChannels: Int?
+        get() = getPropertyInt("audio-params/channel-count")
+
+    val droppedFrames: Int?
+        get() = getPropertyInt("frame-drop-count")
+
     /**
      * Returns the video aspect ratio. Rotation is taken into account.
      */

@@ -32,9 +32,11 @@ import androidx.compose.ui.unit.sp
 import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import eu.kanade.presentation.browse.BrowseSourceLoadingItem
+import eu.kanade.presentation.browse.LocalBrowseSelectedUrls
 import eu.kanade.presentation.components.rememberAuroraCoverPlaceholderPainter
 import eu.kanade.presentation.entries.components.ItemCover
 import eu.kanade.presentation.library.components.CommonEntryItemDefaults
+import eu.kanade.presentation.library.components.EntrySelectionCheckBadge
 import eu.kanade.presentation.theme.AuroraTheme
 import eu.kanade.presentation.theme.LocalCoverTitleFontFamily
 import eu.kanade.presentation.theme.aurora.adaptive.auroraCenteredMaxWidth
@@ -43,6 +45,22 @@ import tachiyomi.domain.entries.anime.model.Anime
 import tachiyomi.domain.entries.anime.model.AnimeCover
 import tachiyomi.presentation.core.components.Badge
 import tachiyomi.presentation.core.util.plus
+
+private val AnimePosterShape = RoundedCornerShape(14.dp)
+private val AnimePosterScrimDark = Brush.verticalGradient(
+    colorStops = arrayOf(
+        0f to Color.Transparent,
+        0.45f to Color(0x8C050204),
+        1f to Color(0xEB050204),
+    ),
+)
+private val AnimePosterScrimLight = Brush.verticalGradient(
+    colorStops = arrayOf(
+        0f to Color.Transparent,
+        0.45f to Color(0x8CFFFFFF),
+        1f to Color(0xEBFFFFFF),
+    ),
+)
 
 @Composable
 fun BrowseAnimeSourceCompactGrid(
@@ -111,7 +129,7 @@ internal fun AnimeSourcePosterItem(
     onLongClick: () -> Unit,
 ) {
     val colors = AuroraTheme.colors
-    val shape = RoundedCornerShape(14.dp)
+    val shape = AnimePosterShape
     val placeholderPainter = rememberAuroraCoverPlaceholderPainter()
     val coverTitleFontFamily = LocalCoverTitleFontFamily.current
     val hairline = if (colors.isDark) {
@@ -179,21 +197,7 @@ internal fun AnimeSourcePosterItem(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .background(
-                    Brush.verticalGradient(
-                        colorStops = if (colors.isDark) {
-                            arrayOf(
-                                0f to Color.Transparent,
-                                0.45f to Color(0x8C050204),
-                                1f to Color(0xEB050204),
-                            )
-                        } else {
-                            arrayOf(
-                                0f to Color.Transparent,
-                                0.45f to Color(0x8CFFFFFF),
-                                1f to Color(0xEBFFFFFF),
-                            )
-                        },
-                    ),
+                    if (colors.isDark) AnimePosterScrimDark else AnimePosterScrimLight,
                 ),
         ) {
             Spacer(modifier = Modifier.height(18.dp))
@@ -220,6 +224,13 @@ internal fun AnimeSourcePosterItem(
                 shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
                     .align(Alignment.TopStart)
+                    .padding(6.dp),
+            )
+        }
+        if (anime.url in LocalBrowseSelectedUrls.current) {
+            EntrySelectionCheckBadge(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
                     .padding(6.dp),
             )
         }

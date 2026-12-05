@@ -5,6 +5,7 @@ import eu.kanade.domain.ui.model.BottomNavAppearance
 import eu.kanade.domain.ui.model.EInkProfile
 import eu.kanade.domain.ui.model.EInkThemeMode
 import eu.kanade.domain.ui.model.EpisodeListDensity
+import eu.kanade.domain.ui.model.HomeLayoutStyle
 import eu.kanade.domain.ui.model.NavStyle
 import eu.kanade.domain.ui.model.NavTransitionMode
 import eu.kanade.domain.ui.model.SettingsTopBarBehavior
@@ -37,6 +38,8 @@ class UiPreferences(
 
     fun meltdownStage() = preferenceStore.getInt("pref_meltdown_stage", 0)
 
+    fun dynamicCoverTheme() = preferenceStore.getBoolean("pref_dynamic_cover_theme_key", true)
+
     fun relativeTime() = preferenceStore.getBoolean("relative_time_v2", true)
 
     fun dateFormat() = preferenceStore.getString("app_date_format", "")
@@ -44,6 +47,8 @@ class UiPreferences(
     fun tabletUiMode() = preferenceStore.getEnum("tablet_ui_mode", TabletUiMode.AUTOMATIC)
 
     fun startScreen() = preferenceStore.getEnum("start_screen", StartScreen.HOME)
+
+    fun homeLayoutStyle() = preferenceStore.getEnum("pref_home_layout_style", HomeLayoutStyle.AURORA_CLASSIC)
 
     fun showAnimeSection() = preferenceStore.getBoolean("aurora_show_anime_section", true)
     fun showMangaSection() = preferenceStore.getBoolean("aurora_show_manga_section", true)
@@ -195,6 +200,18 @@ class UiPreferences(
     fun titleScreenStyle() = preferenceStore.getEnum("pref_title_screen_style", TitleScreenStyle.POSTER_IMMERSIVE)
 
     fun titleScreenAnimation() = preferenceStore.getBoolean("pref_title_screen_animation", true)
+
+    fun tabScrollSpeedHome() = preferenceStore.getInt("tab_scroll_speed_home", 100)
+
+    fun tabScrollSpeedTitles() = preferenceStore.getInt("tab_scroll_speed_titles", 100)
+
+    fun tabScrollSpeedUpdates() = preferenceStore.getInt("tab_scroll_speed_updates", 100)
+
+    fun tabScrollSpeedHistory() = preferenceStore.getInt("tab_scroll_speed_history", 100)
+
+    fun tabScrollSpeedBrowse() = preferenceStore.getInt("tab_scroll_speed_browse", 100)
+
+    fun tabScrollSpeedMore() = preferenceStore.getInt("tab_scroll_speed_more", 100)
 
     companion object {
         const val DEFAULT_APP_UI_FONT_ID = ""

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -62,6 +63,8 @@ fun BrowseMangaSourceToolbar(
     onHelpClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onSearch: (String) -> Unit,
+    isSelectionMode: Boolean = false,
+    onToggleSelectionMode: (() -> Unit)? = null,
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
     // Avoid capturing unstable source in actions lambda
@@ -102,12 +105,24 @@ fun BrowseMangaSourceToolbar(
                 }
                 // Линза-цикл режимов отображения: сетка → комфортная сетка → список
                 // (порядок прототипа); иконка показывает текущий режим.
+                if (onToggleSelectionMode != null) {
+                    ToolbarLens(
+                        icon = Icons.Outlined.SelectAll,
+                        contentDescription = tachiyomi.presentation.core.i18n.stringResource(
+                            tachiyomi.i18n.aniyomi.AYMR.strings.action_bulk_select,
+                        ),
+                        highlighted = isSelectionMode,
+                        onClick = onToggleSelectionMode,
+                    )
+                }
                 ToolbarLens(
                     icon = when (displayMode) {
                         LibraryDisplayMode.List -> Icons.AutoMirrored.Filled.ViewList
                         LibraryDisplayMode.ComfortableGrid -> Icons.Filled.ViewComfy
-                        LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid ->
-                            Icons.Filled.ViewModule
+                        LibraryDisplayMode.CompactGrid,
+                        LibraryDisplayMode.CoverOnlyGrid,
+                        LibraryDisplayMode.StaggeredGrid,
+                        -> Icons.Filled.ViewModule
                     },
                     contentDescription = stringResource(MR.strings.action_display_mode),
                     highlighted = displayMode != LibraryDisplayMode.List,
@@ -165,6 +180,7 @@ private fun LibraryDisplayMode.nextCatalogMode(): LibraryDisplayMode = when (thi
     LibraryDisplayMode.ComfortableGrid -> LibraryDisplayMode.List
     LibraryDisplayMode.List -> LibraryDisplayMode.CompactGrid
     LibraryDisplayMode.CoverOnlyGrid -> LibraryDisplayMode.CompactGrid
+    LibraryDisplayMode.StaggeredGrid -> LibraryDisplayMode.CompactGrid
 }
 
 /**

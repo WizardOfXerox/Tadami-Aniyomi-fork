@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -28,6 +29,7 @@ import eu.kanade.presentation.library.components.AuroraLibraryListRowDivider
 import eu.kanade.presentation.library.components.GlobalSearchItem
 import eu.kanade.presentation.library.components.GlowContourLibraryGridItem
 import eu.kanade.presentation.library.components.LazyLibraryGrid
+import eu.kanade.presentation.library.components.LocalPanoramaCoverMode
 import eu.kanade.presentation.library.components.PinnedBadge
 import eu.kanade.presentation.library.components.PinnedSectionHeader
 import eu.kanade.presentation.library.components.containsAtLeastMatches
@@ -92,6 +94,7 @@ fun MangaLibraryAuroraContent(
     val auroraListStyle by remember(libraryPreferences) { libraryPreferences.auroraLibraryListStyle() }.collectAsState()
     val auroraListSize by remember(libraryPreferences) { libraryPreferences.auroraLibraryListSize() }.collectAsState()
     val showUnreadBadge by remember(libraryPreferences) { libraryPreferences.unreadBadge() }.collectAsState()
+    val panoramaCoverMode by remember(libraryPreferences) { libraryPreferences.panoramaCoverMode() }.collectAsState()
     val uiPreferences = remember { Injekt.get<UiPreferences>() }
     val enabledAuras by uiPreferences.enabledAuras().collectAsState()
     val useGlowContourCards = auroraCardStyle == AuroraLibraryCardStyle.GlowContour
@@ -120,6 +123,7 @@ fun MangaLibraryAuroraContent(
         }
     }
 
+    CompositionLocalProvider(LocalPanoramaCoverMode provides panoramaCoverMode) {
     when (displayMode) {
         LibraryDisplayMode.List -> {
             MangaLibraryAuroraList(
@@ -237,6 +241,23 @@ fun MangaLibraryAuroraContent(
                 state = gridState,
             )
         }
+
+        LibraryDisplayMode.StaggeredGrid -> {
+            MangaLibraryStaggeredGrid(
+                items = items,
+                columns = safeColumns,
+                adaptiveMinCellDp = auroraAdaptiveSpec.compactGridAdaptiveMinCellDp,
+                contentPadding = contentPadding,
+                selection = selection,
+                selectedIds = selectedIds,
+                onClick = onClickManga,
+                onSeriesClicked = onSeriesClicked,
+                onLongClick = onToggleRangeSelection,
+                searchQuery = searchQuery,
+                onGlobalSearchClicked = onGlobalSearchClicked,
+            )
+        }
+    }
     }
 }
 
@@ -568,7 +589,8 @@ private fun MangaLibraryAuroraCardGrid(
             val hasBadge = libraryItem.downloadCount > 0 ||
                 libraryItem.unreadCount > 0 ||
                 libraryItem.isLocal ||
-                libraryItem.sourceLanguage.isNotBlank()
+                libraryItem.sourceLanguage.isNotBlank() ||
+                !libraryItem.trackerScoreText.isNullOrBlank()
             val progressPercent = resolveMangaLibraryCardProgressPercent(
                 readCount = libraryItem.readCount,
                 totalCount = libraryItem.totalChapters,
@@ -599,7 +621,7 @@ private fun MangaLibraryAuroraCardGrid(
                     coverData = coverData,
 
                     progressPercent = progressPercent,
-                    cardAspectRatio = 0.76f,
+                    cardAspectRatio = if (LocalPanoramaCoverMode.current) 1.55f else 0.76f,
                     cornerIndicatorState = cornerIndicatorState,
                     seriesHeaderText = seriesHeaderText,
                     enabledAuras = enabledAuras,
@@ -712,6 +734,7 @@ private fun MangaLibraryAuroraCardGrid(
                     coverHeightFraction = if (showMetadata) 0.68f else 1f,
                     titleMaxLines = if (showMetadata) 1 else 2,
                     gridColumns = columns,
+                    enabledAuras = enabledAuras,
                 )
             }
         }
@@ -762,6 +785,14 @@ private fun MangaAuroraBadgeGroup(
         } else if (item.sourceLanguage.isNotBlank()) {
             Badge(
                 text = item.sourceLanguage.uppercase(java.util.Locale.ROOT),
+                color = badgeContainerColor,
+                textColor = badgeTextColor,
+                shape = RoundedCornerShape(4.dp),
+            )
+        }
+        item.trackerScoreText?.let { score ->
+            Badge(
+                text = "★ $score",
                 color = badgeContainerColor,
                 textColor = badgeTextColor,
                 shape = RoundedCornerShape(4.dp),

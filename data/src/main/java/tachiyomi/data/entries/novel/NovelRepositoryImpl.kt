@@ -57,6 +57,10 @@ class NovelRepositoryImpl(
         return handler.awaitList { db -> db.novelsQueries.getReadNovelNotInLibrary(NovelMapper::mapNovel) }
     }
 
+    override suspend fun getHistoryNovelNotInLibrary(): List<Novel> {
+        return handler.awaitList { db -> db.novelsQueries.getHistoryNovelNotInLibrary(NovelMapper::mapNovel) }
+    }
+
     override suspend fun getLibraryNovel(): List<LibraryNovel> {
         return handler.awaitList { db -> db.novellibraryViewQueries.library(NovelMapper::mapLibraryNovel) }
     }

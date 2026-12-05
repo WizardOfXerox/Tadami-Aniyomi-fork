@@ -224,12 +224,10 @@ object HomeScreen : Screen() {
         val navigator = LocalNavigator.currentOrThrow
         val bottomNavVisibilityController = remember { BottomNavVisibilityController() }
         val isLowRamDevice = remember(context) { DeviceUtil.isLowRamDevice(context.applicationContext ?: context) }
-        val liveBlurEnabled = shouldUseLiveBackdropBlur(
-            sdkInt = android.os.Build.VERSION.SDK_INT,
-            isEInkMode = isEInkMode,
-            isLowRamDevice = isLowRamDevice,
-            isPowerSaveMode = context.powerManager.isPowerSaveMode,
-        )
+        // Live Haze on the always-on HomeScreen shell (tab pager + bottom nav) re-captures
+        // scrolling grids and animated backgrounds on Vulkan RenderEffect, stalling GPU frames.
+        // Glass surfaces fall back cleanly to fast frosted translucent layers when false.
+        val liveBlurEnabled = false
         val hazeState = remember { HazeState() }
         val homeOverlayContent = remember { mutableStateOf<(@Composable () -> Unit)?>(null) }
         eu.kanade.presentation.tutorial.TutorialHost {
@@ -493,8 +491,20 @@ object HomeScreen : Screen() {
                                 ) {
                                     if (resolvedTransitionMode == ResolvedNavigationTransitionMode.NONE) {
                                         val currentTab = tabNavigator.current
-                                        tabNavigator.saveableState(key = "currentTab", currentTab) {
-                                            currentTab.Content()
+                                        val tabKey = eu.kanade.domain.ui.model.TabScrollSpeedConfig.resolveTabKey(currentTab)
+                                        val scrollPercent by eu.kanade.domain.ui.model.TabScrollSpeedConfig
+                                            .preferenceFor(uiPreferences, tabKey)
+                                            .collectAsState()
+                                        val scrollScale = eu.kanade.domain.ui.model.TabScrollSpeedConfig.toScale(scrollPercent)
+                                        Box(
+                                            modifier = eu.kanade.domain.ui.model.TabScrollSpeedConfig.applyModifier(
+                                                Modifier.fillMaxSize(),
+                                                scrollScale,
+                                            ),
+                                        ) {
+                                            tabNavigator.saveableState(key = "currentTab", currentTab) {
+                                                currentTab.Content()
+                                            }
                                         }
                                     } else {
                                         AnimatedContent(
@@ -550,8 +560,20 @@ object HomeScreen : Screen() {
                                             },
                                             label = "tabContent",
                                         ) { currentTab ->
-                                            tabNavigator.saveableState(key = "currentTab", currentTab) {
-                                                currentTab.Content()
+                                            val tabKey = eu.kanade.domain.ui.model.TabScrollSpeedConfig.resolveTabKey(currentTab)
+                                            val scrollPercent by eu.kanade.domain.ui.model.TabScrollSpeedConfig
+                                                .preferenceFor(uiPreferences, tabKey)
+                                                .collectAsState()
+                                            val scrollScale = eu.kanade.domain.ui.model.TabScrollSpeedConfig.toScale(scrollPercent)
+                                            Box(
+                                                modifier = eu.kanade.domain.ui.model.TabScrollSpeedConfig.applyModifier(
+                                                    Modifier.fillMaxSize(),
+                                                    scrollScale,
+                                                ),
+                                            ) {
+                                                tabNavigator.saveableState(key = "currentTab", currentTab) {
+                                                    currentTab.Content()
+                                                }
                                             }
                                         }
                                     }

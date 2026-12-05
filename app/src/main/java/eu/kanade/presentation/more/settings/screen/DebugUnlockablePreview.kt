@@ -33,6 +33,8 @@ private val previewPresetUnlockables = setOf(
     "avatar_frame_deep_archive",
     "avatar_frame_hybrid_scroll",
     "avatar_frame_ascendant",
+    "avatar_frame_aurora_prism",
+    "avatar_frame_celestial_gold",
     "avatar_frame_glitch_red",
     "home_badge_orbit",
     "home_badge_crown",
@@ -41,6 +43,7 @@ private val previewPresetUnlockables = setOf(
     "home_badge_finisher",
     "home_badge_immersion",
     "home_badge_ascendant",
+    "home_badge_prism",
     "special_background_petal_storm",
     "special_background_neon_orbit",
     "special_background_trinity_constellation",
@@ -49,6 +52,7 @@ private val previewPresetUnlockables = setOf(
     "special_background_event_horizon_library",
     "special_background_void_weeping_red",
     "special_background_ink_water",
+    "special_background_aurora_veil",
     "special_tab_glow",
 )
 

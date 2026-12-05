@@ -4,12 +4,15 @@ import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.FlipToBack
+import androidx.compose.material.icons.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cafe.adriel.voyager.core.model.rememberScreenModel
@@ -20,6 +23,11 @@ import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.presentation.updates.UpdatesDeleteConfirmationDialog
 import eu.kanade.presentation.updates.manga.MangaUpdateScreen
+import eu.kanade.presentation.updates.queue.ToBeUpdatedScreen
+import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.presentation.core.util.collectAsState
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import eu.kanade.tachiyomi.ui.entries.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.main.MainActivity
@@ -143,7 +151,19 @@ fun Screen.mangaUpdatesTab(
                 ),
             )
         } else {
+            val libraryPreferences = remember { Injekt.get<LibraryPreferences>() }
+            val groupUpdates by libraryPreferences.groupUpdatesBySeries().collectAsState()
             persistentListOf(
+                AppBar.Action(
+                    title = stringResource(AYMR.strings.action_toggle_group_updates),
+                    icon = Icons.Outlined.ViewAgenda,
+                    onClick = { libraryPreferences.groupUpdatesBySeries().set(!groupUpdates) },
+                ),
+                AppBar.Action(
+                    title = stringResource(AYMR.strings.action_view_update_queue),
+                    icon = Icons.Outlined.PlaylistPlay,
+                    onClick = { navigator.push(ToBeUpdatedScreen) },
+                ),
                 AppBar.Action(
                     title = stringResource(MR.strings.action_view_upcoming),
                     icon = Icons.Outlined.CalendarMonth,

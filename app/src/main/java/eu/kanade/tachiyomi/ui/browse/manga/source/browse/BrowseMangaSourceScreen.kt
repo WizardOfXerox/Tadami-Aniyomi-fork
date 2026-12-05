@@ -27,8 +27,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,6 +44,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -52,7 +55,10 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.core.util.ifMangaSourcesLoaded
 import eu.kanade.domain.source.service.SourcePreferences
+import eu.kanade.presentation.browse.BrowseBulkActionBar
+import eu.kanade.presentation.browse.LocalBrowseSelectedUrls
 import eu.kanade.presentation.browse.RemoveEntryDialog
+import eu.kanade.presentation.browse.resolveBrowseRangeAddition
 import eu.kanade.presentation.browse.components.chromeAccentDetails
 import eu.kanade.presentation.browse.manga.BrowseSourceContent
 import eu.kanade.presentation.browse.manga.MissingSourceScreen
@@ -143,8 +149,12 @@ data class BrowseMangaSourceScreen(
 
         val scope = rememberCoroutineScope()
         val haptic = LocalHapticFeedback.current
+        val context = LocalContext.current
         val uriHandler = LocalUriHandler.current
         val snackbarHostState = remember { SnackbarHostState() }
+        var bulkSelectionMode by remember { mutableStateOf(false) }
+        val selectedMangas = remember { mutableStateMapOf<String, tachiyomi.domain.entries.manga.model.Manga>() }
+        var lastSelectedUrl by remember { mutableStateOf<String?>(null) }
 
         val onHelpClick = { uriHandler.openUri(LocalMangaSource.HELP_URL) }
         val onWebViewClick = f@{
@@ -161,6 +171,8 @@ data class BrowseMangaSourceScreen(
         LaunchedEffect(screenModel.source) {
             assistUrl = (screenModel.source as? HttpSource)?.getHomeUrl()
         }
+
+        val pagingManga = screenModel.mangaPagerFlowFlow.collectAsLazyPagingItems()
 
         Scaffold(
             topBar = {
@@ -188,6 +200,14 @@ data class BrowseMangaSourceScreen(
                             // channel round-trip could suspend with no receiver and raced the
                             // pager screen's second collector.
                             screenModel.search(filterQuery)
+                        },
+                        isSelectionMode = bulkSelectionMode,
+                        onToggleSelectionMode = {
+                            bulkSelectionMode = !bulkSelectionMode
+                            if (!bulkSelectionMode) {
+                                selectedMangas.clear()
+                                lastSelectedUrl = null
+                            }
                         },
                     )
 
@@ -242,65 +262,111 @@ data class BrowseMangaSourceScreen(
                 }
             },
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            bottomBar = {
+                BrowseBulkActionBar(
+                    visible = bulkSelectionMode,
+                    selectedCount = selectedMangas.size,
+                    onFavoriteAll = {
+                        screenModel.bulkAddFavorites(selectedMangas.values.toList())
+                        selectedMangas.clear()
+                        lastSelectedUrl = null
+                        bulkSelectionMode = false
+                    },
+                    onSelectAllLoaded = {
+                        pagingManga.itemSnapshotList.items.forEach { manga ->
+                            selectedMangas[manga.url] = manga
+                            lastSelectedUrl = manga.url
+                        }
+                    },
+                    onClear = {
+                        selectedMangas.clear()
+                        lastSelectedUrl = null
+                        bulkSelectionMode = false
+                    },
+                )
+            },
         ) { paddingValues ->
-            val pagingManga = screenModel.mangaPagerFlowFlow.collectAsLazyPagingItems()
-            BrowseSourceContent(
-                source = screenModel.source,
-                mangaList = pagingManga,
-                favoriteMangaUrls = favoriteMangaUrls,
-                columns = screenModel.getColumnsPreference(LocalConfiguration.current.orientation),
-                displayMode = screenModel.displayMode,
-                snackbarHostState = snackbarHostState,
-                contentPadding = paddingValues,
-                onWebViewClick = onWebViewClick,
-                onHelpClick = { uriHandler.openUri(Constants.URL_HELP) },
-                onLocalSourceHelpClick = onHelpClick,
-                onMangaClick = { manga ->
-                    if (Injekt.get<SourcePreferences>().titleCarouselEnabled().get()) {
-                        val snapshot = (0 until pagingManga.itemCount).mapNotNull { index -> pagingManga[index]?.id }
-                        val index = snapshot.indexOf(manga.id)
-                        // BFEED-17: -1 used to be coerced to 0 - when the clicked title was not
-                        // in the loaded snapshot the carousel opened on an UNRELATED first
-                        // title; fall back to the plain entry screen instead.
-                        if (index < 0) {
-                            navigator.push(MangaScreen(manga.id, true))
+            CompositionLocalProvider(LocalBrowseSelectedUrls provides selectedMangas.keys.toSet()) {
+                BrowseSourceContent(
+                    source = screenModel.source,
+                    mangaList = pagingManga,
+                    favoriteMangaUrls = favoriteMangaUrls,
+                    columns = screenModel.getColumnsPreference(LocalConfiguration.current.orientation),
+                    displayMode = screenModel.displayMode,
+                    snackbarHostState = snackbarHostState,
+                    contentPadding = paddingValues,
+                    onWebViewClick = onWebViewClick,
+                    onHelpClick = { uriHandler.openUri(Constants.URL_HELP) },
+                    onLocalSourceHelpClick = onHelpClick,
+                    onMangaClick = { manga ->
+                        if (bulkSelectionMode) {
+                            if (selectedMangas.containsKey(manga.url)) {
+                                selectedMangas.remove(manga.url)
+                            } else {
+                                selectedMangas[manga.url] = manga
+                                lastSelectedUrl = manga.url
+                            }
+                            return@BrowseSourceContent
+                        }
+                        if (Injekt.get<SourcePreferences>().titleCarouselEnabled().get()) {
+                            val snapshot = (0 until pagingManga.itemCount).mapNotNull { index -> pagingManga[index]?.id }
+                            val index = snapshot.indexOf(manga.id)
+                            // BFEED-17: -1 used to be coerced to 0 - when the clicked title was not
+                            // in the loaded snapshot the carousel opened on an UNRELATED first
+                            // title; fall back to the plain entry screen instead.
+                            if (index < 0) {
+                                navigator.push(MangaScreen(manga.id, true))
+                            } else {
+                                navigator.push(
+                                    TitleCarouselScreen(
+                                        type = TitleCarouselType.Manga,
+                                        sourceId = screenModel.source.id,
+                                        initialTitleIds = snapshot,
+                                        initialIndex = index,
+                                        listingQuery = state.listing.query,
+                                        filtersJson = state.filters
+                                            .takeIf { it.isNotEmpty() }
+                                            ?.let { screenModel.serializeFilters(it) },
+                                    ),
+                                )
+                            }
                         } else {
-                            navigator.push(
-                                TitleCarouselScreen(
-                                    type = TitleCarouselType.Manga,
-                                    sourceId = screenModel.source.id,
-                                    initialTitleIds = snapshot,
-                                    initialIndex = index,
-                                    listingQuery = state.listing.query,
-                                    filtersJson = state.filters
-                                        .takeIf { it.isNotEmpty() }
-                                        ?.let { screenModel.serializeFilters(it) },
-                                ),
-                            )
+                            navigator.push(MangaScreen(manga.id, true))
                         }
-                    } else {
-                        navigator.push(MangaScreen(manga.id, true))
-                    }
-                },
-                onMangaLongClick = { manga ->
-                    scope.launchIO {
-                        val duplicateManga = screenModel.getDuplicateLibraryManga(manga)
-                        when {
-                            manga.favorite -> screenModel.setDialog(
-                                BrowseMangaSourceScreenModel.Dialog.RemoveManga(manga),
+                    },
+                    onMangaLongClick = { manga ->
+                        if (bulkSelectionMode) {
+                            val rangeItems = resolveBrowseRangeAddition(
+                                items = pagingManga.itemSnapshotList.items,
+                                selectedUrls = selectedMangas.keys,
+                                lastSelectedUrl = lastSelectedUrl,
+                                targetItem = manga,
+                                urlOf = { it.url },
                             )
-                            duplicateManga != null -> screenModel.setDialog(
-                                BrowseMangaSourceScreenModel.Dialog.AddDuplicateManga(
-                                    manga,
-                                    duplicateManga,
-                                ),
-                            )
-                            else -> screenModel.addFavorite(manga)
+                            rangeItems.forEach { selectedMangas[it.url] = it }
+                            lastSelectedUrl = manga.url
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            return@BrowseSourceContent
                         }
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    }
-                },
-            )
+                        scope.launchIO {
+                            val duplicateManga = screenModel.getDuplicateLibraryManga(manga)
+                            when {
+                                manga.favorite -> screenModel.setDialog(
+                                    BrowseMangaSourceScreenModel.Dialog.RemoveManga(manga),
+                                )
+                                duplicateManga != null -> screenModel.setDialog(
+                                    BrowseMangaSourceScreenModel.Dialog.AddDuplicateManga(
+                                        manga,
+                                        duplicateManga,
+                                    ),
+                                )
+                                else -> screenModel.addFavorite(manga)
+                            }
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                    },
+                )
+            }
         }
 
         val onDismissRequest = { screenModel.setDialog(null) }
@@ -375,6 +441,7 @@ data class BrowseMangaSourceScreen(
                 )
             }
             is BrowseMangaSourceScreenModel.Dialog.ChangeMangaCategory -> {
+                val createCategory = eu.kanade.presentation.category.components.rememberMangaCategoryCreator()
                 ChangeCategoryDialog(
                     initialSelection = dialog.initialSelection,
                     onDismissRequest = onDismissRequest,
@@ -386,6 +453,7 @@ data class BrowseMangaSourceScreen(
                         screenModel.changeMangaFavorite(dialog.manga)
                         screenModel.moveMangaToCategories(dialog.manga, include)
                     },
+                    onCreateCategory = createCategory,
                 )
             }
             else -> {}

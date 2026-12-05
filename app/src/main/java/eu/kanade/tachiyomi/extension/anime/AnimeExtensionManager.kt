@@ -47,6 +47,7 @@ import tachiyomi.domain.source.anime.model.StubAnimeSource
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.util.Collections
 import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Duration.Companion.seconds
@@ -93,8 +94,10 @@ class AnimeExtensionManager(
      */
     private val installer by lazy { AnimeExtensionInstaller(context) }
 
-    private val iconMap = mutableMapOf<String, Drawable?>()
-    private val pendingInstallRepos = mutableMapOf<String, InstalledRepo>()
+    private val iconMap: MutableMap<String, Drawable?> = Collections.synchronizedMap(HashMap())
+    private val pendingInstallRepos: MutableMap<String, InstalledRepo> = Collections.synchronizedMap(HashMap())
+
+    @Volatile
     private var sourceIdToPackageName = emptyMap<Long, String>()
 
     private val installedExtensionsMapFlow = MutableStateFlow(emptyMap<String, AnimeExtension.Installed>())

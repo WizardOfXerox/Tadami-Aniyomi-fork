@@ -21,6 +21,8 @@ interface AnimeRepository {
 
     suspend fun getWatchedAnimeNotInLibrary(): List<Anime>
 
+    suspend fun getHistoryAnimeNotInLibrary(): List<Anime> = emptyList()
+
     suspend fun getLibraryAnime(): List<LibraryAnime>
 
     fun getLibraryAnimeAsFlow(): Flow<List<LibraryAnime>>

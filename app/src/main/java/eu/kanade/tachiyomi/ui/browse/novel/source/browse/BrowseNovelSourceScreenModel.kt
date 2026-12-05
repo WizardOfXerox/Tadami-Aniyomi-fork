@@ -696,6 +696,26 @@ class BrowseNovelSourceScreenModel(
         }
     }
 
+    fun bulkAddFavorites(novels: List<Novel>) {
+        if (novels.isEmpty()) return
+        screenModelScope.launch {
+            val prefs = resolveLibraryPreferences()
+            val categoriesInteractor = resolveGetNovelCategories()
+            val categories = categoriesInteractor?.let { getCategories(it) }.orEmpty()
+            val defaultCategoryId = prefs?.defaultNovelCategory()?.get()?.toLong() ?: 0L
+            val defaultCategory = categories.find { it.id == defaultCategoryId }
+            val currentFavUrls = favoriteNovelUrls.value
+            novels.filterNot { it.favorite || it.url in currentFavUrls }.forEach { novel ->
+                if (defaultCategory != null) {
+                    moveNovelToCategories(novel, defaultCategory)
+                } else {
+                    moveNovelToCategories(novel)
+                }
+                changeNovelFavorite(novel)
+            }
+        }
+    }
+
     fun addFavorite(novel: Novel) {
         screenModelScope.launch {
             val prefs = resolveLibraryPreferences() ?: run {

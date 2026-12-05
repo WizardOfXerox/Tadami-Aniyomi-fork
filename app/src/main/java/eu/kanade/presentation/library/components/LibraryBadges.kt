@@ -83,6 +83,17 @@ internal fun PinnedBadge() {
 }
 
 @Composable
+internal fun TrackerScoreBadge(scoreText: String?) {
+    if (!scoreText.isNullOrBlank()) {
+        Badge(
+            text = "★ $scoreText",
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            textColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+    }
+}
+
+@Composable
 internal fun PinnedSectionHeader(modifier: Modifier = Modifier) {
     Text(
         text = stringResource(AYMR.strings.aurora_source_pinned),

@@ -46,6 +46,18 @@ class GlowContourLibraryLayoutTest {
     }
 
     @Test
+    fun `staggered grid keeps compact overlay text spec`() {
+        resolveGlowContourLibraryTextSpec(LibraryDisplayMode.StaggeredGrid) shouldBe
+            GlowContourLibraryTextSpec(
+                showTextBlock = false,
+                showTextOverlay = true,
+                titleMaxLines = 2,
+                subtitleMaxLines = 1,
+                useUnifiedContainer = false,
+            )
+    }
+
+    @Test
     fun `list mode keeps unified container disabled`() {
         resolveGlowContourLibraryTextSpec(LibraryDisplayMode.List) shouldBe
             GlowContourLibraryTextSpec(

@@ -2000,6 +2000,17 @@ data object AnimeLibraryTab : Tab {
                 }
                 else -> {
                     if (isAurora) {
+                        val isSelectionModeActive by remember(
+                            animeStateHolder,
+                            mangaStateHolder,
+                            novelStateHolder,
+                        ) {
+                            derivedStateOf {
+                                animeStateHolder.value.selectionMode ||
+                                    mangaStateHolder.value.selectionMode ||
+                                    novelStateHolder.value.selectionMode
+                            }
+                        }
                         TabbedScreenAurora(
                             modifier = (
                                 if (immersiveModeEnabled) {
@@ -2008,7 +2019,7 @@ data object AnimeLibraryTab : Tab {
                                     Modifier
                                 }
                                 ).then(
-                                if (liveBlurEnabled) {
+                                if (liveBlurEnabled && isSelectionModeActive) {
                                     Modifier.hazeSource(libraryHazeState)
                                 } else {
                                     Modifier
@@ -2245,6 +2256,7 @@ data object AnimeLibraryTab : Tab {
                 )
             }
             is AnimeLibraryScreenModel.Dialog.ChangeCategory -> {
+                val createCategory = eu.kanade.presentation.category.components.rememberAnimeCategoryCreator()
                 ChangeCategoryDialog(
                     initialSelection = dialog.initialSelection,
                     onDismissRequest = onDismissRequest,
@@ -2256,6 +2268,7 @@ data object AnimeLibraryTab : Tab {
                         screenModel.clearSelection()
                         screenModel.setAnimeCategories(dialog.anime, include, exclude)
                     },
+                    onCreateCategory = createCategory,
                 )
             }
             is AnimeLibraryScreenModel.Dialog.DeleteAnime -> {
@@ -2303,6 +2316,7 @@ data object AnimeLibraryTab : Tab {
                 )
             }
             is MangaLibraryScreenModel.Dialog.ChangeCategory -> {
+                val createCategory = eu.kanade.presentation.category.components.rememberMangaCategoryCreator()
                 ChangeCategoryDialog(
                     initialSelection = dialog.initialSelection,
                     onDismissRequest = onDismissMangaRequest,
@@ -2315,6 +2329,7 @@ data object AnimeLibraryTab : Tab {
                         mangaScreenModel.clearSelection()
                         mangaScreenModel.setMangaCategories(dialog.manga, include, exclude)
                     },
+                    onCreateCategory = createCategory,
                 )
             }
             is MangaLibraryScreenModel.Dialog.DeleteManga -> {
@@ -2357,6 +2372,7 @@ data object AnimeLibraryTab : Tab {
                     )
                 }
                 is NovelLibraryScreenModel.Dialog.ChangeCategory -> {
+                    val createCategory = eu.kanade.presentation.category.components.rememberNovelCategoryCreator()
                     ChangeCategoryDialog(
                         initialSelection = dialog.initialSelection,
                         onDismissRequest = activeNovelScreenModel::closeDialog,
@@ -2369,6 +2385,7 @@ data object AnimeLibraryTab : Tab {
                             activeNovelScreenModel.clearSelection()
                             activeNovelScreenModel.updateNovelCategories(dialog.novels, include, exclude)
                         },
+                        onCreateCategory = createCategory,
                     )
                 }
                 is NovelLibraryScreenModel.Dialog.DeleteNovels -> {
@@ -3322,15 +3339,16 @@ private fun AuroraLibraryCategoryTabs(
             .then(
                 if (isLightTheme) {
                     Modifier
-                        .shadow(
-                            elevation = 16.dp,
+                        .border(
+                            width = 0.75.dp,
+                            color = colors.divider.copy(alpha = 0.75f),
                             shape = rowShape,
                         )
                         .background(
                             brush = Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = 0.70f),
-                                    Color.White.copy(alpha = 0.60f),
+                                    Color.White.copy(alpha = 0.84f),
+                                    Color.White.copy(alpha = 0.72f),
                                 ),
                             ),
                             shape = rowShape,

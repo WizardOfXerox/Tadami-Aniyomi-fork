@@ -902,13 +902,15 @@ internal fun HomeHeaderLayoutLivePreview(
 }
 
 @Composable
-private fun homeProfileTitleDisplayName(titleId: String): String {
+internal fun homeProfileTitleDisplayName(titleId: String): String {
     return when (titleId) {
         "title_trinity_initiate" -> stringResource(AYMR.strings.treasury_title_trinity_initiate_title)
         "title_finisher" -> stringResource(AYMR.strings.treasury_title_finisher_title)
         "title_closer" -> stringResource(AYMR.strings.treasury_title_closer_title)
         "title_deep_reader" -> stringResource(AYMR.strings.treasury_title_deep_reader_title)
         "title_rank_4" -> stringResource(AYMR.strings.treasury_title_rank_4_title)
+        "title_treasury_curator" -> stringResource(AYMR.strings.treasury_title_treasury_curator_title)
+        "title_mythic_collector" -> stringResource(AYMR.strings.treasury_title_mythic_collector_title)
         else -> titleId.removePrefix("title_").replace("_", " ").replaceFirstChar {
             if (it.isLowerCase()) it.titlecase() else it.toString()
         }

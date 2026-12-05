@@ -37,6 +37,7 @@ data class BackupInspection(
     val mangaCount: Int,
     val animeCount: Int,
     val novelCount: Int,
+    val historyCount: Int = 0,
     val categoriesCount: Int,
     val hasAppSettings: Boolean,
     val hasSourceSettings: Boolean,
@@ -50,6 +51,7 @@ data class BackupInspection(
         get() = mangaCount == 0 &&
             animeCount == 0 &&
             novelCount == 0 &&
+            historyCount == 0 &&
             categoriesCount == 0 &&
             !hasAppSettings &&
             !hasSourceSettings &&
@@ -72,11 +74,16 @@ data class BackupInspection(
             of(decoded.backup, decoded.origin, decoded.ambiguousSourceIds)
 
         fun of(backup: Backup, origin: BackupOrigin, ambiguousSourceIds: Int = 0): BackupInspection {
+            val historyCount = backup.backupManga.sumOf { it.history.size } +
+                backup.backupAnime.sumOf { it.history.size } +
+                backup.backupNovel.sumOf { it.history.size } +
+                backup.backupReelsWatchHistory.size
             return BackupInspection(
                 origin = origin,
                 mangaCount = backup.backupManga.size,
                 animeCount = backup.backupAnime.size,
                 novelCount = backup.backupNovel.size,
+                historyCount = historyCount,
                 categoriesCount = backup.backupCategories.size +
                     backup.backupAnimeCategories.size +
                     backup.backupNovelCategories.size,

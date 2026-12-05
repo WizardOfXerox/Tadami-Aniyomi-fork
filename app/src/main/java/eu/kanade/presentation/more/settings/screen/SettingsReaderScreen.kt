@@ -128,6 +128,11 @@ object SettingsReaderScreen : SearchableSettings {
                     preference = readerPreferences.showPageNumber(),
                     title = stringResource(MR.strings.pref_show_page_number),
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.enablePinchToZoom(),
+                    title = stringResource(MR.strings.pref_zoom_dual_taps),
+                    subtitle = stringResource(MR.strings.pref_zoom_dual_taps_summary),
+                ),
             ),
         )
     }
@@ -327,11 +332,6 @@ object SettingsReaderScreen : SearchableSettings {
                     title = stringResource(MR.strings.pref_crop_borders),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
-                    preference = readerPreferences.enablePinchToZoom(),
-                    title = stringResource(MR.strings.pref_zoom_dual_taps),
-                    subtitle = stringResource(MR.strings.pref_zoom_dual_taps_summary),
-                ),
-                Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.landscapeZoom(),
                     title = stringResource(MR.strings.pref_landscape_zoom),
                     enabled = imageScaleType == 1 || imageScaleType == 6,
@@ -367,6 +367,11 @@ object SettingsReaderScreen : SearchableSettings {
                     preference = readerPreferences.dualPageRotateToFitInvert(),
                     title = stringResource(MR.strings.pref_page_rotate_invert),
                     enabled = rotateToFit,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.pageCurl(),
+                    title = stringResource(AYMR.strings.pref_page_curl_viewer),
+                    subtitle = stringResource(AYMR.strings.pref_page_curl_spread_summary),
                 ),
             ),
         )
@@ -457,11 +462,6 @@ object SettingsReaderScreen : SearchableSettings {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.webtoonSmartFit(),
                     title = stringResource(MR.strings.pref_webtoon_smart_fit),
-                ),
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = readerPreferences.enablePinchToZoom(),
-                    title = stringResource(MR.strings.pref_zoom_dual_taps),
-                    subtitle = stringResource(MR.strings.pref_zoom_dual_taps_summary),
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = dualPageSplitPref,

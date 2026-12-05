@@ -1,5 +1,6 @@
 package tachiyomi.data.metadata
 
+import android.util.LruCache
 import data.External_metadata_cache
 import logcat.LogPriority
 import logcat.logcat
@@ -9,23 +10,39 @@ import tachiyomi.domain.metadata.model.ExternalMetadata
 import tachiyomi.domain.metadata.model.MetadataContentType
 import tachiyomi.domain.metadata.model.MetadataSource
 
+private data class MetadataCacheKey(
+    val contentType: MetadataContentType,
+    val mediaId: Long,
+    val source: MetadataSource,
+)
+
+private class CachedExternalMetadataEntry(
+    val value: ExternalMetadata?,
+)
+
 class MangaExternalMetadataCache(
     private val handler: MangaDatabaseHandler,
 ) : ExternalMetadataCache {
+
+    private val memoryCache = LruCache<MetadataCacheKey, CachedExternalMetadataEntry>(256)
 
     override suspend fun get(
         contentType: MetadataContentType,
         mediaId: Long,
         source: MetadataSource,
     ): ExternalMetadata? {
+        val key = MetadataCacheKey(contentType, mediaId, source)
+        memoryCache.get(key)?.let { return it.value }
         return try {
-            handler.awaitOneOrNull { db ->
+            val result = handler.awaitOneOrNull { db ->
                 db.external_metadata_cacheQueries.getByMediaIdAndSource(
                     contentType = contentType.name,
                     mediaId = mediaId,
                     source = source.name,
                 )
             }?.toExternalMetadata()
+            memoryCache.put(key, CachedExternalMetadataEntry(result))
+            result
         } catch (e: Exception) {
             logcat(LogPriority.ERROR) {
                 "Failed to get metadata cache for $contentType $mediaId $source: ${e.message}"
@@ -52,6 +69,10 @@ class MangaExternalMetadataCache(
                     metadata.isManualMatch,
                 )
             }
+            memoryCache.put(
+                MetadataCacheKey(metadata.contentType, metadata.mediaId, metadata.source),
+                CachedExternalMetadataEntry(metadata),
+            )
         } catch (e: Exception) {
             logcat(LogPriority.ERROR) {
                 "Failed to upsert metadata cache for ${metadata.contentType} ${metadata.mediaId}: ${e.message}"
@@ -64,6 +85,7 @@ class MangaExternalMetadataCache(
         mediaId: Long,
         source: MetadataSource,
     ) {
+        memoryCache.remove(MetadataCacheKey(contentType, mediaId, source))
         try {
             handler.await { db ->
                 db.external_metadata_cacheQueries.deleteByMediaIdAndSource(
@@ -80,6 +102,7 @@ class MangaExternalMetadataCache(
     }
 
     override suspend fun clearAll() {
+        memoryCache.evictAll()
         try {
             handler.await { db ->
                 db.external_metadata_cacheQueries.clearAll()
@@ -90,6 +113,7 @@ class MangaExternalMetadataCache(
     }
 
     override suspend fun deleteStaleEntries() {
+        memoryCache.evictAll()
         try {
             val sevenDaysAgo = System.currentTimeMillis() - (7L * 24 * 60 * 60 * 1000)
             handler.await { db ->

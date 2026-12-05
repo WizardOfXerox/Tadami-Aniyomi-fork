@@ -32,6 +32,10 @@ import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.ui.entries.novel.NovelDownloadAction
 import eu.kanade.tachiyomi.ui.entries.novel.NovelScreenModel
 import eu.kanade.tachiyomi.ui.library.LibrarySearchQuery
+import eu.kanade.tachiyomi.ui.library.buildDynamicCreatorCategories
+import eu.kanade.tachiyomi.ui.library.buildDynamicProgressCategories
+import eu.kanade.tachiyomi.ui.library.buildDynamicTagCategories
+import eu.kanade.tachiyomi.ui.library.formatLibraryTrackerScore
 import eu.kanade.tachiyomi.ui.library.leadingDebounce
 import eu.kanade.tachiyomi.ui.library.resolveLibraryRangeSelectionAdditions
 import eu.kanade.tachiyomi.ui.library.sortPinnedSeriesFirst
@@ -313,7 +317,7 @@ class NovelLibraryScreenModel(
                                     .applyGrouping(groupType, tracks)
                                     .applySort(sortPrefs.sortMode, sortPrefs.randomSortSeed)
                                     .withFilteredEmptyPlaceholder(sourceCategories, hasActiveFilters)
-                                    .withBadgeMetadata(downloadedIds, badgePrefs),
+                                    .withBadgeMetadata(downloadedIds, badgePrefs, tracks),
                                 libraryLanguages = libraryLanguages,
                             )
                         }
@@ -1082,8 +1086,14 @@ class NovelLibraryScreenModel(
     private fun NovelLibraryMap.withBadgeMetadata(
         downloadedIds: Set<Long>,
         badgePreferences: BadgePreferences,
+        tracks: Map<Long, List<NovelTrack>>,
     ): NovelLibraryMap {
-        if (isEmpty() || (!badgePreferences.showDownloadBadge && !badgePreferences.showLanguageBadge)) return this
+        if (
+            isEmpty() ||
+            (!badgePreferences.showDownloadBadge && !badgePreferences.showLanguageBadge && !badgePreferences.showTrackerScoreBadge)
+        ) {
+            return this
+        }
         val languageBySourceId = HashMap<Long, String>()
         fun NovelLibraryItem.withBadgeMetadata(): NovelLibraryItem {
             val novel = coverNovel
@@ -1101,14 +1111,26 @@ class NovelLibraryScreenModel(
             } else {
                 ""
             }
+            val scoreText = if (badgePreferences.showTrackerScoreBadge) {
+                val scores = when (this) {
+                    is NovelLibraryItem.Single -> tracks[libraryNovel.novel.id].orEmpty().map { it.score }
+                    is NovelLibraryItem.Series ->
+                        librarySeries.entries.flatMap { tracks[it.novel.id].orEmpty() }.map { it.score }
+                }
+                formatLibraryTrackerScore(scores)
+            } else {
+                null
+            }
             return when (this) {
                 is NovelLibraryItem.Single -> copy(
                     isDownloaded = isDownloaded,
                     sourceLanguage = sourceLanguage,
+                    trackerScoreText = scoreText,
                 )
                 is NovelLibraryItem.Series -> copy(
                     isDownloaded = isDownloaded,
                     sourceLanguage = sourceLanguage,
+                    trackerScoreText = scoreText,
                 )
             }
         }
@@ -1253,11 +1275,46 @@ class NovelLibraryScreenModel(
                     pair.first to pair.second.toPersistentList()
                 }.toPersistentMap()
             }
+            LibraryGroup.BY_TAG -> {
+                buildDynamicTagCategories(items, sortFlags) { item ->
+                    when (item) {
+                        is NovelLibraryItem.Single -> item.libraryNovel.novel.genre
+                        is NovelLibraryItem.Series -> item.librarySeries.entries.firstOrNull()?.novel?.genre
+                    }
+                }.toPersistentMap()
+            }
+            LibraryGroup.BY_PROGRESS -> {
+                buildDynamicProgressCategories(
+                    items = items,
+                    sortFlags = sortFlags,
+                    hasStartedOf = { it.hasStarted },
+                    remainingCountOf = { it.unreadCount },
+                    totalCountOf = { it.totalChapters },
+                )
+            }
+            LibraryGroup.BY_CREATOR -> {
+                buildDynamicCreatorCategories(items, sortFlags) { item ->
+                    val novel = when (item) {
+                        is NovelLibraryItem.Single -> item.libraryNovel.novel
+                        is NovelLibraryItem.Series -> item.librarySeries.entries.firstOrNull()?.novel
+                    }
+                    novel?.author
+                }
+            }
             else -> this
         }
 
         return grouped.entries
-            .sortedBy { entry -> entry.key.id }
+            .sortedBy { entry ->
+                if (groupType == LibraryGroup.BY_TAG ||
+                    groupType == LibraryGroup.BY_PROGRESS ||
+                    groupType == LibraryGroup.BY_CREATOR
+                ) {
+                    entry.key.order
+                } else {
+                    entry.key.id
+                }
+            }
             .associate { entry -> entry.key to entry.value }
             .toPersistentMap()
     }
@@ -1527,6 +1584,7 @@ class NovelLibraryScreenModel(
     private data class BadgePreferences(
         val showDownloadBadge: Boolean,
         val showLanguageBadge: Boolean,
+        val showTrackerScoreBadge: Boolean,
     )
 
     private data class NovelBaseLibraryResult(
@@ -1553,10 +1611,12 @@ class NovelLibraryScreenModel(
         return combine(
             libraryPreferences.downloadBadge().changes(),
             libraryPreferences.languageBadge().changes(),
-        ) { showDownloadBadge, showLanguageBadge ->
+            libraryPreferences.trackerScoreBadge().changes(),
+        ) { showDownloadBadge, showLanguageBadge, showTrackerScoreBadge ->
             BadgePreferences(
                 showDownloadBadge = showDownloadBadge,
                 showLanguageBadge = showLanguageBadge,
+                showTrackerScoreBadge = showTrackerScoreBadge,
             )
         }
     }

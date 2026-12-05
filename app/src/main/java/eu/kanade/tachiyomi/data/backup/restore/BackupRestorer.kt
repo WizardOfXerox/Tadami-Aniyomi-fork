@@ -42,6 +42,7 @@ import eu.kanade.tachiyomi.data.backup.restore.restorers.NovelSeriesRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.ReelsFavoritesRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.ReelsFollowsRestorer
+import eu.kanade.tachiyomi.data.backup.restore.restorers.ReelsWatchHistoryRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.TranslationConfigurationRestorer
 import eu.kanade.tachiyomi.data.discovery.DiscoveryUpdateJob
 import eu.kanade.tachiyomi.data.discovery.reconcileDiscoverySourcePreferences
@@ -98,6 +99,7 @@ class BackupRestorer(
     private val feedRestorer: FeedRestorer = FeedRestorer(),
     private val reelsFavoritesRestorer: ReelsFavoritesRestorer = ReelsFavoritesRestorer(),
     private val reelsFollowsRestorer: ReelsFollowsRestorer = ReelsFollowsRestorer(),
+    private val reelsWatchHistoryRestorer: ReelsWatchHistoryRestorer? = null,
     private val discoveryRestorer: DiscoveryRestorer = DiscoveryRestorer(),
     private val extensionsRestorer: ExtensionsRestorer = ExtensionsRestorer(context),
     private val achievementRestorer: AchievementRestorer = AchievementRestorer(),
@@ -311,18 +313,21 @@ class BackupRestorer(
                     libraryRestoreJobs += restoreAnime(
                         backup.backupAnime,
                         if (shouldRestoreAnimeCategories) backup.backupAnimeCategories else emptyList(),
+                        restoreHistory = options.history,
                     )
                 }
                 if (shouldRestoreManga) {
                     libraryRestoreJobs += restoreManga(
                         backup.backupManga,
                         if (shouldRestoreMangaCategories) backup.backupCategories else emptyList(),
+                        restoreHistory = options.history,
                     )
                 }
                 if (shouldRestoreNovel) {
                     libraryRestoreJobs += restoreNovel(
                         backup.backupNovel,
                         if (shouldRestoreNovelCategories) backup.backupNovelCategories else emptyList(),
+                        restoreHistory = options.history,
                     )
                 }
                 libraryRestoreJobs.joinAll()
@@ -366,6 +371,10 @@ class BackupRestorer(
             }
             if (options.reelsFollows && backup.backupReelsFollows.isNotEmpty()) {
                 reelsFollowsRestorer.restoreReelsFollows(backup.backupReelsFollows)
+            }
+            if (options.history && backup.backupReelsWatchHistory.isNotEmpty()) {
+                (reelsWatchHistoryRestorer ?: ReelsWatchHistoryRestorer())
+                    .restoreReelsWatchHistory(backup.backupReelsWatchHistory)
             }
 
             // Restore discovery «Для тебя» (hidden titles + tag blacklist + taste signals), idempotent merge
@@ -508,6 +517,7 @@ class BackupRestorer(
     private fun CoroutineScope.restoreAnime(
         backupAnimes: List<BackupAnime>,
         backupAnimeCategories: List<BackupCategory>,
+        restoreHistory: Boolean,
     ) = launch {
         animeRestorer.sortByNew(backupAnimes)
             .forEach {
@@ -515,7 +525,8 @@ class BackupRestorer(
 
                 val seasons = backupAnimes.filter { s -> s.parentId == it.id }
                 try {
-                    animeRestorer.restore(it, backupAnimeCategories, seasons)
+                    val animePayload = if (restoreHistory) it else it.copy(history = emptyList())
+                    animeRestorer.restore(animePayload, backupAnimeCategories, seasons)
                     markRestored(TYPE_ANIME)
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
@@ -531,13 +542,15 @@ class BackupRestorer(
     private fun CoroutineScope.restoreManga(
         backupMangas: List<BackupManga>,
         backupMangaCategories: List<BackupCategory>,
+        restoreHistory: Boolean,
     ) = launch {
         mangaRestorer.sortByNew(backupMangas)
             .forEach {
                 ensureActive()
 
                 try {
-                    mangaRestorer.restore(it, backupMangaCategories)
+                    val mangaPayload = if (restoreHistory) it else it.copy(history = emptyList())
+                    mangaRestorer.restore(mangaPayload, backupMangaCategories)
                     markRestored(TYPE_MANGA)
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
@@ -553,13 +566,15 @@ class BackupRestorer(
     private fun CoroutineScope.restoreNovel(
         backupNovels: List<BackupNovel>,
         backupNovelCategories: List<BackupCategory>,
+        restoreHistory: Boolean,
     ) = launch {
         novelRestorer.sortByNew(backupNovels)
             .forEach {
                 ensureActive()
 
                 try {
-                    novelRestorer.restore(it, backupNovelCategories)
+                    val novelPayload = if (restoreHistory) it else it.copy(history = emptyList())
+                    novelRestorer.restore(novelPayload, backupNovelCategories)
                     markRestored(TYPE_NOVEL)
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e

@@ -83,6 +83,39 @@ data class AnimeDownload(
             estimatedTotalBytesStateFlow.value = value
         }
 
+    @Transient
+    private val activeConnectionsStateFlow = MutableStateFlow(0)
+
+    @Transient
+    val activeConnectionsFlow = activeConnectionsStateFlow.asStateFlow()
+    var activeConnections: Int
+        get() = activeConnectionsStateFlow.value
+        set(value) {
+            activeConnectionsStateFlow.value = value
+        }
+
+    @Transient
+    private val partProgressStateFlow = MutableStateFlow<List<Float>>(emptyList())
+
+    @Transient
+    val partProgressFlow = partProgressStateFlow.asStateFlow()
+    var partProgress: List<Float>
+        get() = partProgressStateFlow.value
+        set(value) {
+            partProgressStateFlow.value = value
+        }
+
+    @Transient
+    private val turboModeLabelStateFlow = MutableStateFlow("")
+
+    @Transient
+    val turboModeLabelFlow = turboModeLabelStateFlow.asStateFlow()
+    var turboModeLabel: String
+        get() = turboModeLabelStateFlow.value
+        set(value) {
+            turboModeLabelStateFlow.value = value
+        }
+
     /**
      * Updates the status of the download
      *

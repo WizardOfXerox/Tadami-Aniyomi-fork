@@ -18,6 +18,8 @@ import tachiyomi.presentation.core.i18n.stringResource
 fun DownloadQueueActionMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
+    onPauseOrResume: (() -> Unit)? = null,
+    pauseOrResumeLabel: String? = null,
     onMoveToTop: (() -> Unit)? = null,
     onMoveToBottom: (() -> Unit)? = null,
     onCancel: (() -> Unit)? = null,
@@ -28,6 +30,15 @@ fun DownloadQueueActionMenu(
         onDismissRequest = onDismiss,
         modifier = modifier,
     ) {
+        if (onPauseOrResume != null && !pauseOrResumeLabel.isNullOrBlank()) {
+            DropdownMenuItem(
+                text = { Text(pauseOrResumeLabel) },
+                onClick = {
+                    onPauseOrResume()
+                    onDismiss()
+                },
+            )
+        }
         onMoveToTop?.let { moveToTop ->
             DropdownMenuItem(
                 text = { Text(stringResource(AYMR.strings.download_queue_move_to_top)) },
